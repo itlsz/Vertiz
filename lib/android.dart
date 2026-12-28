@@ -15,11 +15,25 @@ abstract final class Android {
   static final _listeners = <String, void Function(String)>{};
   static int _count = 0;
 
+  /// Se llama al pulsar "Cancelar" en la notificación.
+  static void Function()? onCancel;
+
+  /// Muestra o actualiza el boleto de avance y mantiene viva la app.
+  static Future<void> progress(String title, int percent, int waiting) =>
+      _channel.invokeMethod('progress',
+          {'title': title, 'percent': percent, 'waiting': waiting});
+
+  /// Quita el avance; con [title], avisa de que llegó o falló.
+  static Future<void> finish({String? title, bool failed = false}) =>
+      _channel.invokeMethod('finish', {'title': title, 'failed': failed});
+
   static Future<void> start() async {
     _channel.setMethodCallHandler((call) async {
       switch (call.method) {
         case 'shared':
           shared.value = call.arguments as String;
+        case 'cancel':
+          onCancel?.call();
         case 'line':
           final data = call.arguments as Map;
           _listeners[data['id']]?.call(data['line'] as String);
@@ -28,7 +42,8 @@ abstract final class Android {
     final data = (await _channel.invokeMapMethod<String, String?>('start'))!;
     downloads = data['downloads']!;
     files = data['files']!;
-    shared.value = data['shared'];
+    // El enlace pudo llegar mientras se esperaba: un vacío no debe borrarlo.
+    shared.value = data['shared'] ?? shared.value;
   }
 
   static String newId() => 'descarga-${_count++}';

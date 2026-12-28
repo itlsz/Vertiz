@@ -28,6 +28,9 @@ class VertizApp extends StatefulWidget {
 class _VertizAppState extends State<VertizApp> {
   int _page = 0;
 
+  /// Girar la pantalla cambia el diseño: sin esto se perdería el enlace puesto.
+  final _download = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -91,7 +94,7 @@ class _VertizAppState extends State<VertizApp> {
               builder: (context, box) {
                 final wide = box.maxWidth >= 640;
                 final page = switch (_page) {
-                  0 => DownloadPage(state),
+                  0 => DownloadPage(state, key: _download),
                   1 => QueuePage(state),
                   2 => HistoryPage(state),
                   3 => SettingsPage(state),

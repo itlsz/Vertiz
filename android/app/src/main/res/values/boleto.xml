@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Ficha">
+        <item name="android:layout_width">14dp</item>
+        <item name="android:layout_height">18dp</item>
+        <item name="android:layout_marginEnd">2dp</item>
+        <item name="android:background">@drawable/ficha_fondo</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">#FFB000</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">monospace</item>
+    </style>
+</resources>

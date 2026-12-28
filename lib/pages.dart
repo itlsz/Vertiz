@@ -127,7 +127,7 @@ class QueuePage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        item.path == null ? item.url : fileName(item.path!),
+                        item.path == null ? item.title ?? item.url : fileName(item.path!),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.bold),
@@ -179,10 +179,6 @@ class QueuePage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [Text('ANDÉN'), Text('ESTADO')],
-                  ),
                   if (state.queue.isEmpty)
                     const Padding(
                       padding: EdgeInsets.only(top: 16),

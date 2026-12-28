@@ -17,7 +17,8 @@ class FakeDownloader extends Downloader {
       {Section? section,
       Set<Extra> extras = const {},
       Tune tune = const Tune(),
-      void Function(String)? onThumbnail}) {
+      void Function(String)? onThumbnail,
+      void Function(String)? onTitle}) {
     final completer = Completer<String?>();
     pending.add(completer);
     return completer.future;

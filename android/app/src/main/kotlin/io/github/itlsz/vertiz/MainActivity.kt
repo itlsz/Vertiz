@@ -1,6 +1,7 @@
 package io.github.itlsz.vertiz
 
 import android.Manifest
+import android.content.Context
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -13,6 +14,8 @@ import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterEngineCache
+import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -24,11 +27,32 @@ class MainActivity : FlutterActivity() {
     private lateinit var channel: MethodChannel
     private var shared: String? = null
 
+    /** La cola vive en este motor: no se apaga al cerrar la pantalla. */
+    override fun provideFlutterEngine(context: Context): FlutterEngine {
+        val cache = FlutterEngineCache.getInstance()
+        reused = cache.contains(ENGINE)
+        return cache.get(ENGINE) ?: FlutterEngine(context.applicationContext).also {
+            it.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
+            cache.put(ENGINE, it)
+        }
+    }
+
+    override fun shouldDestroyEngineWithHost() = false
+
+    private var reused = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Al girar o volver de recientes no se repite lo compartido.
         val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (savedInstanceState == null && !fromHistory) shared = sharedText(intent)
+        // Con la app ya en marcha, Dart no vuelve a preguntar: se le envía.
+        if (reused) shared?.let { channel.invokeMethod("shared", it) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
+        }
         // Hasta Android 10 hay que pedir permiso para escribir en Descargas.
         val permission = Manifest.permission.WRITE_EXTERNAL_STORAGE
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q &&
@@ -50,6 +74,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vertiz/engine")
         channel.setMethodCallHandler(::handle)
+        DownloadService.onCancel = { channel.invokeMethod("cancel", null) }
     }
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
@@ -74,6 +99,19 @@ class MainActivity : FlutterActivity() {
                 result.success(null)
             }
             "update" -> background(result) { update() }
+            "progress" -> {
+                DownloadService.show(
+                    applicationContext,
+                    call.argument("title")!!,
+                    call.argument("percent")!!,
+                    call.argument("waiting")!!,
+                )
+                result.success(null)
+            }
+            "finish" -> {
+                DownloadService.finish(applicationContext, call.argument("title"), call.argument("failed") ?: false)
+                result.success(null)
+            }
             "open" -> {
                 open(call.argument("path")!!)
                 result.success(null)
@@ -150,6 +188,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private companion object {
+        const val ENGINE = "vertiz"
         val executor = Executors.newCachedThreadPool()
         val cancelled: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
         val lock = Any()

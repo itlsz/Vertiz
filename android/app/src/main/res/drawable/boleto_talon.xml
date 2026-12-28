@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El talón: ámbar, separado por la línea de puntos del corte. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <solid android:color="#FFB000" />
+            <corners android:topRightRadius="12dp" android:bottomRightRadius="12dp" />
+        </shape>
+    </item>
+    <item android:gravity="left|fill_vertical" android:width="3dp">
+        <shape android:shape="line">
+            <stroke android:width="3dp" android:color="#141210" />
+        </shape>
+    </item>
+</layer-list>

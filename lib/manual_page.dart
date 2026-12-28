@@ -47,6 +47,17 @@ class ManualPage extends StatelessWidget {
       ]
     ),
     (
+      'SEGUNDO PLANO',
+      [
+        (
+          'Android',
+          'Puedes salir de la app: una notificación muestra el avance y deja '
+              'cancelar. Permite las notificaciones cuando lo pida.'
+        ),
+        ('Windows y Mac', 'Deja la app abierta, aunque sea minimizada.'),
+      ]
+    ),
+    (
       'VIDEO',
       [
         ('Formato', 'Archivo MP4 con su sonido.'),

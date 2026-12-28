@@ -257,6 +257,7 @@ MediaInfo parseInfo(Map<String, dynamic> json) {
 const _progressTag = 'VZP|';
 const _fileTag = 'VZF|';
 const _thumbTag = 'VZT|';
+const _titleTag = 'VZN|';
 
 /// Todos los enlaces http(s) que haya en [text], sin repetir.
 List<String> extractUrls(String text) =>
@@ -313,6 +314,7 @@ List<String> buildArgs({
     '--progress-template', 'download:$_progressTag%(progress._percent_str)s',
     '--print', 'after_move:$_fileTag%(filepath)s',
     '--print', 'before_dl:$_thumbTag%(thumbnail)s',
+    '--print', 'before_dl:$_titleTag%(title)s',
     '-P', outputDir,
     // La calidad va en el nombre para no confundir dos descargas del mismo video.
     '-o',
@@ -414,6 +416,11 @@ String? parseThumbnail(String line) {
   return url.startsWith('http') ? url : null;
 }
 
+/// Título del video si [line] lo anuncia.
+String? parseTitle(String line) => line.startsWith(_titleTag)
+    ? line.substring(_titleTag.length).trim()
+    : null;
+
 /// Carpetas donde buscar yt-dlp y ffmpeg.
 List<String> toolFolders() {
   final env = Platform.environment;
@@ -459,6 +466,7 @@ class Downloader {
     Set<Extra> extras = const {},
     Tune tune = const Tune(),
     void Function(String)? onThumbnail,
+    void Function(String)? onTitle,
   }) async {
     _cancelled = false;
     if (choice == Choice.photos) return _photos(url, outputDir, tune);
@@ -476,6 +484,8 @@ class Downloader {
       path = parseFile(line) ?? path;
       final thumbnail = parseThumbnail(line);
       if (thumbnail != null) onThumbnail?.call(thumbnail);
+      final title = parseTitle(line);
+      if (title != null) onTitle?.call(title);
     }
 
     void onError(String line) {

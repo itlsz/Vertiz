@@ -23,6 +23,7 @@ class Item {
   String? path;
   String? error;
   String? thumbnail;
+  String? title;
 }
 
 /// Cola, historial y ajustes. Avisa a las pantallas cuando algo cambia.
@@ -30,7 +31,32 @@ class AppState extends ChangeNotifier {
   AppState({Downloader? downloader, this.file})
       : downloader = downloader ?? Downloader() {
     _load();
+    if (Platform.isAndroid) {
+      Android.onCancel = () {
+        final running =
+            queue.where((item) => item.status == Status.running).firstOrNull;
+        if (running != null) remove(running);
+      };
+    }
   }
+
+  String? _shown;
+
+  /// En Android, el boleto de la notificación sigue a la descarga en curso.
+  void _notify(Item item) {
+    if (!Platform.isAndroid) return;
+    final value = item.progress;
+    final percent = value == null ? -1 : (value * 100).round();
+    final waiting =
+        queue.where((other) => other.status == Status.waiting).length;
+    final title = item.title ?? item.url;
+    // Solo cuando cambia algo: Android descarta los avisos muy seguidos.
+    final key = '$title|$percent|$waiting';
+    if (key == _shown) return;
+    _shown = key;
+    Android.progress(title, percent, waiting);
+  }
+
 
   final Downloader downloader;
 
@@ -79,17 +105,24 @@ class AppState extends ChangeNotifier {
           queue.where((item) => item.status == Status.waiting).firstOrNull;
       if (item == null) break;
       item.status = Status.running;
+      _notify(item);
       notifyListeners();
       try {
         final path = await downloader
             .download(item.url, item.choice, outputDir, (value) {
           item.progress = value;
+          _notify(item);
           notifyListeners();
         },
             section: item.section,
             extras: item.extras,
             tune: item.tune,
-            onThumbnail: (url) => item.thumbnail = url);
+            onThumbnail: (url) => item.thumbnail = url,
+            onTitle: (title) {
+              item.title = title;
+              _notify(item);
+              notifyListeners();
+            });
         item.path = path;
         item.status = path == null ? Status.cancelled : Status.done;
         if (path != null) {
@@ -111,6 +144,16 @@ class AppState extends ChangeNotifier {
         item.status = Status.failed;
       }
       notifyListeners();
+      if (Platform.isAndroid &&
+          !queue.any((other) => other.status == Status.waiting)) {
+        _shown = null;
+        await Android.finish(
+          title: item.status == Status.cancelled
+              ? null
+              : item.title ?? item.url,
+          failed: item.status == Status.failed,
+        );
+      }
     }
     _working = false;
   }
