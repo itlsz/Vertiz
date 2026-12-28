@@ -35,6 +35,9 @@ class DownloadService : Service() {
         } else {
             startForeground(ID, notification)
         }
+        starting = false
+        // Terminó antes de que el servicio llegara a mostrarse.
+        if (ended) stopSelf()
         return START_NOT_STICKY
     }
 
@@ -49,6 +52,10 @@ class DownloadService : Service() {
         private const val CANCEL = "io.github.itlsz.vertiz.CANCEL"
 
         var onCancel: (() -> Unit)? = null
+
+        /** Android cierra la app si el servicio se para antes de mostrarse. */
+        private var starting = false
+        private var ended = false
 
         private fun manager(context: Context) =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -112,6 +119,8 @@ class DownloadService : Service() {
                 } else {
                     context.startService(intent)
                 }
+                starting = true
+                ended = false
             } catch (e: IllegalStateException) {
                 // Android no deja empezar el servicio con la app ya oculta.
                 android.util.Log.w("Vertiz", "No se pudo mostrar el avance", e)
@@ -120,7 +129,8 @@ class DownloadService : Service() {
 
         /** Quita el avance y, si algo llegó o falló, lo avisa. */
         fun finish(context: Context, title: String?, failed: Boolean) {
-            context.stopService(Intent(context, DownloadService::class.java))
+            ended = true
+            if (!starting) context.stopService(Intent(context, DownloadService::class.java))
             if (title == null) return
             val builder = builder(context, END_CHANNEL, "Descargas terminadas", NotificationManager.IMPORTANCE_DEFAULT)
             decorate(context, builder, title, if (failed) 0 else 100, if (failed) "NO LLEGÓ" else "LLEGÓ")
