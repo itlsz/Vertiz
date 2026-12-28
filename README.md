@@ -6,7 +6,6 @@
 <p><img src="docs/ventana.png" width="100%" alt="La ventana de Vertiz en Windows"></p>
 <p><picture><source media="(max-width: 600px)" srcset="docs/n4-t-sitios-m.svg"><img src="docs/n4-t-sitios.svg" width="100%" alt="De dónde descargas"></picture></p>
 <p><picture><source media="(max-width: 600px)" srcset="docs/n4-sitios-m.svg"><img src="docs/n4-sitios.svg" width="100%" alt="YouTube Video hasta 4K listas y recortes. TikTok Sin marca de agua. Instagram Reels y publicaciones. Facebook Videos y reels. X / Twitter Publicaciones con video. Reddit Publicaciones con video. SoundCloud Audio con carátula. Y más Twitch, Vimeo, Dailymotion..."></picture></p>
-<p><sub>Más de mil sitios gracias a yt-dlp (<a href="https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md">lista completa</a>). Probados con Vertiz: YouTube y TikTok. No se descarga lo protegido contra copia, como Netflix o Spotify.</sub></p>
 <p><picture><source media="(max-width: 600px)" srcset="docs/n4-t-instalar-m.svg"><img src="docs/n4-t-instalar.svg" width="100%" alt="Instalar"></picture></p>
 <p><picture><source media="(max-width: 600px)" srcset="docs/n4-inst-windows-m.svg"><img src="docs/n4-inst-windows.svg" width="100%" alt="Windows · 1 Baja el zip y descomprímelo. 2 Instala el motor con la línea de abajo. 3 Abre vertiz.exe y pega tu enlace"></picture></p>
 <pre><code>winget install yt-dlp.yt-dlp</code></pre>
