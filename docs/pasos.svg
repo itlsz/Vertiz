@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 120" role="img" aria-label="Pega el enlace, elige la calidad y descarga.">
+<style>
+text{font-family:Consolas,Menlo,monospace;font-weight:700}
+.f{text-anchor:middle;transform-box:fill-box;transform-origin:center;animation:giro .5s ease-out backwards}
+@keyframes giro{0%{transform:scaleY(0)}60%{transform:scaleY(1.15)}}
+@media (prefers-reduced-motion:reduce){.f{animation:none}}
+</style>
+<rect width="920" height="120" rx="14" fill="#111"/>
+<rect x='4' y='4' width='296' height='112' rx='12' fill='#F1E8D2'/>
+<rect x='4' y='4' width='70' height='112' rx='12' fill='#FFB000'/>
+<line x1='74' y1='14' x2='74' y2='106' stroke='#1C1710' stroke-width='2' stroke-dasharray='5 6'/>
+<circle cx='74' cy='4' r='9' fill='#111'/><circle cx='74' cy='116' r='9' fill='#111'/>
+<text x='39' y='74' font-size='40' fill='#1C1710' text-anchor='middle'>1</text>
+<text x='90' y='56' font-size='24' fill='#1C1710'>PEGA</text>
+<text x='90' y='84' font-size='13' fill='#1C1710' style='font-weight:400'>el enlace en el boleto</text>
+<rect x='312' y='4' width='296' height='112' rx='12' fill='#F1E8D2'/>
+<rect x='312' y='4' width='70' height='112' rx='12' fill='#FFB000'/>
+<line x1='382' y1='14' x2='382' y2='106' stroke='#1C1710' stroke-width='2' stroke-dasharray='5 6'/>
+<circle cx='382' cy='4' r='9' fill='#111'/><circle cx='382' cy='116' r='9' fill='#111'/>
+<text x='347' y='74' font-size='40' fill='#1C1710' text-anchor='middle'>2</text>
+<text x='398' y='56' font-size='24' fill='#1C1710'>ELIGE</text>
+<text x='398' y='84' font-size='13' fill='#1C1710' style='font-weight:400'>calidad y extras</text>
+<rect x='620' y='4' width='296' height='112' rx='12' fill='#F1E8D2'/>
+<rect x='620' y='4' width='70' height='112' rx='12' fill='#FFB000'/>
+<line x1='690' y1='14' x2='690' y2='106' stroke='#1C1710' stroke-width='2' stroke-dasharray='5 6'/>
+<circle cx='690' cy='4' r='9' fill='#111'/><circle cx='690' cy='116' r='9' fill='#111'/>
+<text x='655' y='74' font-size='40' fill='#1C1710' text-anchor='middle'>3</text>
+<text x='706' y='56' font-size='24' fill='#1C1710'>DESCARGA</text>
+<text x='706' y='84' font-size='13' fill='#1C1710' style='font-weight:400'>queda en tu equipo</text>
+</svg>

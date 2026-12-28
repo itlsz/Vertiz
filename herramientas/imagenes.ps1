@@ -1,7 +1,84 @@
-# Dibuja la demostración animada del README (docs/demo.svg). Ejecutar desde cualquier carpeta.
+# Dibuja las imágenes del README en docs/. Ejecutar desde cualquier carpeta.
 $docs = Join-Path (Split-Path $PSScriptRoot) 'docs'
 New-Item -ItemType Directory -Force $docs | Out-Null
 $inv = [Globalization.CultureInfo]::InvariantCulture
+
+# Fichas de estación: cada letra gira una vez y se asienta.
+function New-Flaps($text, $x, $y, $w, $color, $delay) {
+  $h = [int]($w * 1.45); $i = 0
+  foreach ($c in $text.ToCharArray()) {
+    $px = $x + $i * ($w + 4)
+    $d = ($delay + $i * 0.07).ToString('0.00', $inv)
+    "<g><rect x='$px' y='$y' width='$w' height='$h' rx='4' fill='#242424'/>"
+    if ($c -ne ' ') {
+      "<text class='f' style='animation-delay:${d}s' x='$($px + $w / 2)' y='$($y + [int]($h * 0.7))' font-size='$([int]($w * 1.0))' fill='$color'>$c</text>"
+    }
+    "<rect x='$px' y='$($y + [int]($h / 2))' width='$w' height='2' fill='#111'/></g>"
+    $i++
+  }
+}
+
+$style = @"
+<style>
+text{font-family:Consolas,Menlo,monospace;font-weight:700}
+.f{text-anchor:middle;transform-box:fill-box;transform-origin:center;animation:giro .5s ease-out backwards}
+@keyframes giro{0%{transform:scaleY(0)}60%{transform:scaleY(1.15)}}
+@media (prefers-reduced-motion:reduce){.f{animation:none}}
+</style>
+"@
+
+$rows = @(
+  @('VIDEO', 'HASTA 4K', '#6FD6FF'),
+  @('AUDIO', 'MP3  FLAC', '#6FD6FF'),
+  @('RECORTE', 'A TU MEDIDA', '#F5F5F0')
+)
+$board = @()
+$r = 0
+foreach ($row in $rows) {
+  $y = 232 + $r * 44
+  $board += New-Flaps $row[0] 60 $y 22 '#F5F5F0' (0.5 + $r * 0.25)
+  $board += New-Flaps $row[1] 300 $y 22 $row[2] (0.6 + $r * 0.25)
+  $board += "<text x='860' y='$($y + 23)' font-size='18' fill='#FFB000' text-anchor='end'>A BORDO</text>"
+  $r++
+}
+
+@"
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 384" role="img" aria-label="Vertiz. Video y audio, en tu equipo.">
+$style
+<rect width="920" height="384" rx="18" fill="#111"/>
+$(New-Flaps 'VERTIZ' 60 40 62 '#FFB000' 0)
+<text x="62" y="186" font-size="24" fill="#F5F5F0">Video y audio, en tu equipo.</text>
+<line x1="60" y1="212" x2="860" y2="212" stroke="#444" stroke-width="2" stroke-dasharray="8 8"/>
+$($board -join "`n")
+</svg>
+"@ | Set-Content (Join-Path $docs 'portada.svg') -Encoding utf8
+
+# Tres boletos: los tres pasos.
+$steps = @(
+  @('1', 'PEGA', 'el enlace en el boleto'),
+  @('2', 'ELIGE', 'calidad y extras'),
+  @('3', 'DESCARGA', 'queda en tu equipo')
+)
+$tickets = @()
+$i = 0
+foreach ($s in $steps) {
+  $x = 4 + $i * 308
+  $tickets += "<rect x='$x' y='4' width='296' height='112' rx='12' fill='#F1E8D2'/>"
+  $tickets += "<rect x='$x' y='4' width='70' height='112' rx='12' fill='#FFB000'/>"
+  $tickets += "<line x1='$($x + 70)' y1='14' x2='$($x + 70)' y2='106' stroke='#1C1710' stroke-width='2' stroke-dasharray='5 6'/>"
+  $tickets += "<circle cx='$($x + 70)' cy='4' r='9' fill='#111'/><circle cx='$($x + 70)' cy='116' r='9' fill='#111'/>"
+  $tickets += "<text x='$($x + 35)' y='74' font-size='40' fill='#1C1710' text-anchor='middle'>$($s[0])</text>"
+  $tickets += "<text x='$($x + 86)' y='56' font-size='24' fill='#1C1710'>$($s[1])</text>"
+  $tickets += "<text x='$($x + 86)' y='84' font-size='13' fill='#1C1710' style='font-weight:400'>$($s[2])</text>"
+  $i++
+}
+@"
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 120" role="img" aria-label="Pega el enlace, elige la calidad y descarga.">
+$style
+<rect width="920" height="120" rx="14" fill="#111"/>
+$($tickets -join "`n")
+</svg>
+"@ | Set-Content (Join-Path $docs 'pasos.svg') -Encoding utf8
 
 # Demostración animada: el enlace se pega, el láser lo lee y salen las calidades. Ciclo de 9 s.
 function New-Fade($from, $inner) {
@@ -48,3 +125,30 @@ $(New-Fade 3.0 "<rect x='24' y='118' width='426' height='180' rx='10' fill='#2B3
 $($list -join "`n")
 </svg>
 "@ | Set-Content (Join-Path $docs 'demo.svg') -Encoding utf8
+
+# Seis fichas: lo que se puede hacer.
+$features = @(
+  @('VIDEO', 'De 144p a 4K', 'MP4 o MKV'),
+  @('AUDIO', 'MP3, M4A, FLAC', 'Opus y WAV'),
+  @('SUBTÍTULOS', 'Español e inglés', 'aparte o dentro'),
+  @('EXTRAS', 'Carátula, capítulos', 'sin patrocinios'),
+  @('LISTAS', 'Marca los videos', 'que quieras'),
+  @('RECORTE', 'Solo el tramo', 'que necesitas')
+)
+$cards = @(); $i = 0
+foreach ($f in $features) {
+  $x = 14 + ($i % 3) * 300; $y = 14 + [math]::Floor($i / 3) * 128
+  $cards += "<rect x='$x' y='$y' width='292' height='116' rx='12' fill='#242424'/>"
+  $cards += "<rect x='$x' y='$($y + 57)' width='292' height='2' fill='#111'/>"
+  $cards += "<text x='$($x + 20)' y='$($y + 40)' font-size='24' fill='#FFB000'>$($f[0])</text>"
+  $cards += "<text x='$($x + 20)' y='$($y + 83)' font-size='16' fill='#F5F5F0'>$($f[1])</text>"
+  $cards += "<text x='$($x + 20)' y='$($y + 103)' font-size='16' fill='#F5F5F0'>$($f[2])</text>"
+  $i++
+}
+@"
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 270" role="img" aria-label="Video de 144p a 4K; audio en MP3, M4A, FLAC, Opus y WAV; subtítulos; carátula y capítulos; listas y recorte.">
+<style>text{font-family:Consolas,Menlo,monospace;font-weight:700}</style>
+<rect width="920" height="270" rx="18" fill="#111"/>
+$($cards -join "`n")
+</svg>
+"@ | Set-Content (Join-Path $docs 'funciones.svg') -Encoding utf8
