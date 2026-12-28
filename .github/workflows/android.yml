@@ -3,7 +3,7 @@ name: Android
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'arreglos-*']
     paths: ['lib/**', 'android/**', 'pubspec.*', '.github/workflows/android.yml']
   workflow_dispatch:
 

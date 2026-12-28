@@ -22,7 +22,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "io.github.itlsz.vertiz"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -36,11 +35,22 @@ android {
         versionName = flutter.versionName
     }
 
+    // La clave propia llega por variables de entorno, nunca por el repositorio.
+    val keystore = System.getenv("VERTIZ_KEYSTORE")
+    if (!keystore.isNullOrEmpty()) {
+        signingConfigs.create("vertiz") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("VERTIZ_KEYSTORE_PASSWORD")
+            keyAlias = "vertiz"
+            keyPassword = System.getenv("VERTIZ_KEYSTORE_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Sin clave propia se firma con la de pruebas: cada versión habría
+            // que instalarla desinstalando la anterior.
+            signingConfig = signingConfigs.findByName("vertiz") ?: signingConfigs.getByName("debug")
         }
     }
 }

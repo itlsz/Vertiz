@@ -3,7 +3,7 @@ name: macOS
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'arreglos-*']
     paths: ['lib/**', 'macos/**', 'pubspec.*', '.github/workflows/macos.yml']
   workflow_dispatch:
 
