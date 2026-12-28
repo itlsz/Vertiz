@@ -1,0 +1,91 @@
+# Al subir una etiqueta v*, compila Windows, Android y macOS y publica la versión.
+name: Publicar
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build windows --release
+      - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath Vertiz-windows.zip
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: Vertiz-windows.zip
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      # Firmado con la clave de pruebas: sirve para probar, no para una tienda.
+      - run: flutter build apk --release --split-per-abi --target-platform android-arm64
+      - run: cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk Vertiz-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: Vertiz-android.apk
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build macos --release
+      - run: ditto -c -k --keepParent build/macos/Build/Products/Release/*.app Vertiz-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: Vertiz-mac.zip
+
+  publicar:
+    needs: [windows, android, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          cat > notas.md <<'NOTAS'
+          **Vertiz: video y audio, en tu equipo.**
+
+          - `Vertiz-windows.zip`: descomprime y abre `vertiz.exe`. Antes instala el motor: `winget install yt-dlp.yt-dlp`
+          - `Vertiz-android.apk` (en pruebas, 64 bits): el motor va dentro. Firmado con clave de pruebas; para pasar a otra versión puede que debas desinstalar la anterior.
+          - `Vertiz-mac.zip` (en pruebas): instala el motor con `brew install yt-dlp ffmpeg deno`. La app no está firmada.
+
+          El código es MIT. El APK incluye youtubedl-android y se distribuye bajo GPL-3.0; su código fuente está en esta misma etiqueta.
+          NOTAS
+          gh release create "$VERSION" Vertiz-windows.zip Vertiz-android.apk Vertiz-mac.zip \
+            --repo "$GITHUB_REPOSITORY" --title "Vertiz ${VERSION#v}" --notes-file notas.md
