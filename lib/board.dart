@@ -1,19 +1,31 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Colores del tablero de estación.
-const night = Color(0xFF111111);
-const tile = Color(0xFF242424);
+/// Colores del tablero de estación. Las superficies y las letras cambian
+/// entre oscuro y claro; la tinta, el ámbar y el azul se quedan igual.
+bool light = false;
+
+const ink = Color(0xFF111111);
 const amber = Color(0xFFFFB000);
-const cream = Color(0xFFF5F5F0);
 const sky = Color(0xFF6FD6FF);
+
+Color _pick(int dark, int bright) => Color(light ? bright : dark);
+
+Color get ground => _pick(0xFF1A1A1A, 0xFFF4EFE1);
+Color get night => _pick(0xFF111111, 0xFFE7DFC9);
+Color get tile => _pick(0xFF242424, 0xFFFFFFFF);
+Color get cream => _pick(0xFFF5F5F0, 0xFF1C1710);
+
+/// El ámbar y el azul cuando son letras o dibujos: en claro, más oscuros.
+Color get gold => _pick(0xFFFFB000, 0xFF8A5600);
+Color get blue => _pick(0xFF6FD6FF, 0xFF0B6488);
 
 /// Letras en fichas que giran hasta formar el texto, como en una estación.
 class FlapText extends StatefulWidget {
   const FlapText(this.text,
-      {super.key, this.color = cream, this.size = 16, this.cells = 0});
+      {super.key, this.color, this.size = 16, this.cells = 0});
 
   final String text;
-  final Color color;
+  final Color? color;
   final double size;
 
   /// Fichas mínimas; las que sobran quedan vacías.
@@ -91,7 +103,7 @@ class _FlapTextState extends State<FlapText>
           borderRadius: BorderRadius.circular(3),
         ),
         // La raya del medio, donde se parte la ficha.
-        foregroundDecoration: const BoxDecoration(
+        foregroundDecoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
@@ -111,7 +123,7 @@ class _FlapTextState extends State<FlapText>
           style: TextStyle(
             fontSize: size,
             fontWeight: FontWeight.bold,
-            color: widget.color,
+            color: widget.color ?? cream,
             height: 1,
           ),
         ),
@@ -124,7 +136,7 @@ class BoardRow extends StatelessWidget {
     super.key,
     required this.title,
     required this.status,
-    this.color = cream,
+    this.color,
     this.detail,
     this.actions = const [],
     this.onTap,
@@ -133,7 +145,7 @@ class BoardRow extends StatelessWidget {
 
   final String title;
   final String status;
-  final Color color;
+  final Color? color;
   final String? detail;
   final List<Widget> actions;
   final VoidCallback? onTap;
@@ -150,7 +162,7 @@ class BoardRow extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               child: IconTheme(
-                data: const IconThemeData(color: cream, size: 20),
+                data: IconThemeData(color: cream, size: 20),
                 child: Row(
                   children: [
                     Expanded(
@@ -162,7 +174,7 @@ class BoardRow extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: color,
+                              color: color ?? cream,
                               fontWeight: FontWeight.bold,
                             ),
                           ),

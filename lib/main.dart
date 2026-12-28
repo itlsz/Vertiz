@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_state.dart';
 import 'board.dart';
 import 'glyphs.dart';
+import 'manual_page.dart';
 import 'download_page.dart';
 import 'pages.dart';
 
@@ -25,11 +26,13 @@ class _VertizAppState extends State<VertizApp> {
     (Mark.queue, 'Cola'),
     (Mark.history, 'Historial'),
     (Mark.settings, 'Ajustes'),
+    (Mark.manual, 'Manual'),
   ];
 
   ThemeData _theme(bool dark) {
-    final background = dark ? const Color(0xFF1A1A1A) : cream;
-    final foreground = dark ? cream : night;
+    light = !dark;
+    final background = ground;
+    final foreground = cream;
     return ThemeData(
       brightness: dark ? Brightness.dark : Brightness.light,
       colorScheme: ColorScheme.fromSeed(
@@ -67,7 +70,8 @@ class _VertizAppState extends State<VertizApp> {
                   0 => DownloadPage(state),
                   1 => QueuePage(state),
                   2 => HistoryPage(state),
-                  _ => SettingsPage(state),
+                  3 => SettingsPage(state),
+                  _ => const ManualPage(),
                 };
                 return wide
                     ? Row(
@@ -78,12 +82,15 @@ class _VertizAppState extends State<VertizApp> {
                             child: Center(
                               child: ConstrainedBox(
                                 constraints:
-                                    const BoxConstraints(maxWidth: 620),
+                                    const BoxConstraints(maxWidth: 960),
                                 child: page,
                               ),
                             ),
                           ),
-                          if (box.maxWidth >= 900 && _page == 0)
+                          if (box.maxWidth >= 1200 &&
+                              _page == 0 &&
+                              state.queue.any(
+                                  (item) => item.status != Status.done))
                             SizedBox(width: 270, child: _side()),
                         ],
                       )
@@ -113,7 +120,7 @@ class _VertizAppState extends State<VertizApp> {
           isSelected: _page == i,
           style: IconButton.styleFrom(
             backgroundColor: _page == i ? amber : null,
-            foregroundColor: _page == i ? night : cream,
+            foregroundColor: _page == i ? ink : cream,
           ),
           onPressed: () => setState(() => _page = i),
           icon: Badge(
@@ -123,7 +130,7 @@ class _VertizAppState extends State<VertizApp> {
           ),
         ),
     ];
-    const name = FlapText('Vertiz', color: amber, size: 30);
+    final name = FlapText('Vertiz', color: gold, size: 30);
     return Container(
       color: night,
       width: vertical ? 76 : null,
@@ -132,7 +139,7 @@ class _VertizAppState extends State<VertizApp> {
           ? Column(
               children: [
                 ...buttons,
-                const Expanded(
+                Expanded(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: RotatedBox(quarterTurns: 3, child: name),
@@ -141,7 +148,7 @@ class _VertizAppState extends State<VertizApp> {
               ],
             )
           : Row(children: [
-              const Expanded(
+              Expanded(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
@@ -160,9 +167,7 @@ class _VertizAppState extends State<VertizApp> {
         state.queue.where((item) => item.status != Status.done).toList();
     return PageFrame(
       title: 'Tablero',
-      child: active.isEmpty && state.history.isEmpty
-          ? const Text('Aquí se anunciará cada descarga.')
-          : ListView(
+      child: ListView(
               children: [
                 for (final item in active)
                   BoardRow(
@@ -175,18 +180,8 @@ class _VertizAppState extends State<VertizApp> {
                       _ => 'Espera',
                     },
                     cells: 6,
-                    color: amber,
+                    color: gold,
                     onTap: () => setState(() => _page = 1),
-                  ),
-                for (final path in state.history.take(18))
-                  BoardRow(
-                    title: fileName(path),
-                    status: 'Listo',
-                    cells: 6,
-                    color: path.endsWith('.mp3') || path.endsWith('.m4a')
-                        ? sky
-                        : cream,
-                    onTap: () => showInFolder(path),
                   ),
               ],
             ),

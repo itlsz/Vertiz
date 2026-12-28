@@ -13,7 +13,9 @@ class FakeDownloader extends Downloader {
   @override
   Future<String?> download(String url, Choice choice, String outputDir,
       void Function(double) onProgress,
-      {Section? section, void Function(String)? onThumbnail}) {
+      {Section? section,
+      Set<Extra> extras = const {},
+      void Function(String)? onThumbnail}) {
     final completer = Completer<String?>();
     pending.add(completer);
     return completer.future;
@@ -44,6 +46,20 @@ void main() {
     final args = buildArgs(
         url: 'https://x.co/a', choice: Choice.p720, outputDir: 'd');
     expect(args, contains('res:720,vcodec:h264,acodec:aac'));
+  });
+
+  test('los cajones añaden sus opciones solo donde sirven', () {
+    List<String> args(Choice choice) => buildArgs(
+        url: 'https://x.co/a',
+        choice: choice,
+        outputDir: 'd',
+        extras: Extra.values.toSet());
+    expect(args(Choice.p720),
+        containsAll(['--embed-subs', '--sponsorblock-remove', 'mkv']));
+    expect(args(Choice.mp3), contains('320K'));
+    expect(args(Choice.mp3), isNot(contains('--write-subs')));
+    expect(args(Choice.wav), isNot(contains('--embed-thumbnail')));
+    expect(args(Choice.wav).last, 'https://x.co/a');
   });
 
   test('lee el avance y la ruta del archivo', () {
@@ -129,9 +145,9 @@ void main() {
 
   testWidgets('avisa si no hay un enlace', (tester) async {
     await tester.pumpWidget(VertizApp(AppState(downloader: FakeDownloader())));
-    await tester.ensureVisible(find.text('SACAR BOLETO'));
+    await tester.ensureVisible(find.text('DESCARGAR'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('SACAR BOLETO'));
+    await tester.tap(find.text('DESCARGAR'));
     await tester.pump();
     expect(find.text('Pega un enlace que empiece por http.'), findsOneWidget);
   });

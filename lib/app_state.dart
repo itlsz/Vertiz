@@ -8,11 +8,12 @@ import 'downloader.dart';
 enum Status { waiting, running, done, failed, cancelled }
 
 class Item {
-  Item(this.url, this.choice, [this.section]);
+  Item(this.url, this.choice, [this.section, this.extras = const {}]);
 
   final String url;
   final Choice choice;
   final Section? section;
+  final Set<Extra> extras;
   Status status = Status.waiting;
   double? progress;
   String? path;
@@ -40,6 +41,9 @@ class AppState extends ChangeNotifier {
   String outputDir = defaultOutputDir();
   Choice choice = Choice.p1080;
   bool dark = true;
+
+  /// Lo marcado en los cajones.
+  final extras = <Extra>{};
   bool _working = false;
 
   static File defaultFile() {
@@ -54,7 +58,7 @@ class AppState extends ChangeNotifier {
   /// Pone en la cola los enlaces de [text] y devuelve cuántos encontró.
   int add(String text, {Section? section}) {
     final urls = extractUrls(text);
-    queue.addAll(urls.map((url) => Item(url, choice, section)));
+    queue.addAll(urls.map((url) => Item(url, choice, section, {...extras})));
     notifyListeners();
     _work();
     return urls.length;
@@ -77,6 +81,7 @@ class AppState extends ChangeNotifier {
           notifyListeners();
         },
             section: item.section,
+            extras: item.extras,
             onThumbnail: (url) => item.thumbnail = url);
         item.path = path;
         item.status = path == null ? Status.cancelled : Status.done;
@@ -126,6 +131,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void toggle(Extra extra) {
+    if (!extras.remove(extra)) extras.add(extra);
+    _save();
+    notifyListeners();
+  }
+
   void update({String? outputDir, Choice? choice, bool? dark}) {
     final folder = outputDir?.trim();
     if (folder != null && folder.isNotEmpty) this.outputDir = folder;
@@ -146,6 +157,8 @@ class AppState extends ChangeNotifier {
       outputDir = data['outputDir'] as String;
       choice = Choice.values.byName(data['choice'] as String);
       dark = data['board'] as bool? ?? true;
+      extras.addAll(((data['extras'] as List?) ?? const [])
+          .map((name) => Extra.values.byName(name as String)));
     } catch (e) {
       // Un archivo dañado no debe impedir que la app abra.
       debugPrint('No se pudieron leer los datos: $e');
@@ -163,6 +176,7 @@ class AppState extends ChangeNotifier {
         'outputDir': outputDir,
         'choice': choice.name,
         'board': dark,
+        'extras': [for (final extra in extras) extra.name],
       }));
     } on IOException catch (e) {
       debugPrint('No se pudieron guardar los datos: $e');

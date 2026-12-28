@@ -10,8 +10,8 @@ import 'ticket.dart';
 
 String fileName(String path) => path.split(Platform.pathSeparator).last;
 
-bool isAudioFile(String path) =>
-    path.endsWith('.mp3') || path.endsWith('.m4a');
+bool isAudioFile(String path) => Choice.values
+    .any((choice) => choice.isAudio && path.endsWith('.${choice.name}'));
 
 void showInFolder(String path) {
   if (Platform.isWindows) {
@@ -37,7 +37,7 @@ class PageFrame extends StatelessWidget {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: FlapText(title, color: amber, size: 22),
+              child: FlapText(title, color: gold, size: 22),
             ),
             const SizedBox(height: 16),
             Expanded(child: child),
@@ -60,9 +60,9 @@ class _Panel extends StatelessWidget {
           color: night,
           borderRadius: BorderRadius.circular(10),
           child: DefaultTextStyle.merge(
-            style: const TextStyle(color: cream),
+            style: TextStyle(color: cream),
             child: IconTheme(
-              data: const IconThemeData(color: cream, size: 20),
+              data: IconThemeData(color: cream, size: 20),
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(
@@ -102,9 +102,9 @@ class QueuePage extends StatelessWidget {
       };
 
   Color _color(Item item) => switch (item.status) {
-        Status.running => amber,
-        Status.done => const Color(0xFF7DDC7D),
-        Status.failed => const Color(0xFFFF6B5A),
+        Status.running => gold,
+        Status.done => Color(light ? 0xFF1C6B1C : 0xFF7DDC7D),
+        Status.failed => Color(light ? 0xFFB3200F : 0xFFFF6B5A),
         _ => cream,
       };
 
@@ -116,7 +116,7 @@ class QueuePage extends StatelessWidget {
             Row(
               children: [
                 FlapText(item.status == Status.failed ? '!' : '$number',
-                    color: amber, size: 15, cells: 2),
+                    color: gold, size: 15, cells: 2),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
@@ -206,7 +206,7 @@ class HistoryPage extends StatelessWidget {
       color: tile,
       child: Center(
         child: Glyph(audio ? Mark.audio : Mark.video,
-            size: 36, color: audio ? sky : amber),
+            size: 36, color: audio ? blue : gold),
       ),
     );
     final url = state.thumbnails[path];
@@ -237,7 +237,7 @@ class HistoryPage extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                      color: night, fontSize: 12, fontWeight: FontWeight.bold),
+                      color: ink, fontSize: 12, fontWeight: FontWeight.bold),
                 ),
               ),
             ],
@@ -342,11 +342,13 @@ class _SettingsPageState extends State<SettingsPage> {
     if (state.choice.isAudio) {
       return _Panel(
         title: 'FORMATO DE SIEMPRE',
-        child: Row(
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            for (final choice in [Choice.mp3, Choice.m4a])
+            for (final choice in Choice.values.where((c) => c.isAudio))
               Padding(
-                padding: const EdgeInsets.only(right: 8),
+                padding: EdgeInsets.zero,
                 child: ChoiceChip(
                   label: Text(choice.label),
                   selected: state.choice == choice,
@@ -354,7 +356,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   selectedColor: amber,
                   backgroundColor: tile,
                   labelStyle: TextStyle(
-                      color: state.choice == choice ? night : cream),
+                      color: state.choice == choice ? ink : cream),
                   onSelected: (_) => state.update(choice: choice),
                 ),
               ),
@@ -368,8 +370,8 @@ class _SettingsPageState extends State<SettingsPage> {
         children: [
           Text(
             state.choice == Choice.best ? 'Mejor' : state.choice.label,
-            style: const TextStyle(
-                color: amber, fontSize: 30, fontWeight: FontWeight.bold),
+            style: TextStyle(
+                color: gold, fontSize: 30, fontWeight: FontWeight.bold),
           ),
           Slider(
             value: _qualities.indexOf(state.choice).toDouble(),
@@ -398,7 +400,7 @@ class _SettingsPageState extends State<SettingsPage> {
             Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
             Switch(
               value: value,
-              activeThumbColor: night,
+              activeThumbColor: ink,
               activeTrackColor: amber,
               onChanged: onChanged,
             ),
@@ -436,7 +438,7 @@ class _SettingsPageState extends State<SettingsPage> {
             child: TextField(
               controller: _folder,
               onChanged: (value) => state.update(outputDir: value),
-              style: const TextStyle(color: cream),
+              style: TextStyle(color: cream),
               cursorColor: amber,
               decoration: const InputDecoration(
                 isDense: true,

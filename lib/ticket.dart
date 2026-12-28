@@ -1,11 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'board.dart';
-import 'glyphs.dart';
 
-const ivory = Color(0xFFF1E8D2);
+Color get ivory => Color(light ? 0xFFFFFDF7 : 0xFFF1E8D2);
 const _print = Color(0xFF1C1710);
-const _stub = 64.0;
+const _stub = 84.0;
 
 /// Una calidad en forma de boleto, con su talón perforado.
 class Ticket extends StatelessWidget {
@@ -13,12 +12,20 @@ class Ticket extends StatelessWidget {
     super.key,
     required this.label,
     required this.detail,
+    this.weight = '',
+    this.share,
     required this.selected,
     required this.onTap,
   });
 
   final String label;
   final String detail;
+
+  /// Peso aproximado; vacío si todavía no se sabe.
+  final String weight;
+
+  /// Qué parte del peso mayor es, de 0 a 1, para la barra.
+  final double? share;
   final bool selected;
   final VoidCallback onTap;
 
@@ -39,33 +46,61 @@ class Ticket extends StatelessWidget {
               child: InkWell(
                 onTap: onTap,
                 child: SizedBox(
-                  height: 48,
+                  height: 54,
                   child: Row(
                     children: [
                       const SizedBox(width: 16),
-                      Text(label,
-                          style: const TextStyle(
-                              color: _print,
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold)),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          detail,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.right,
-                          style: const TextStyle(color: _print),
+                      SizedBox(
+                        width: 76,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(label,
+                              style: const TextStyle(
+                                  color: _print,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.bold)),
                         ),
                       ),
                       const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              detail,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: _print),
+                            ),
+                            if (share != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 5),
+                                child: LinearProgressIndicator(
+                                  value: share,
+                                  minHeight: 6,
+                                  color: _print,
+                                  backgroundColor:
+                                      _print.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(3),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
                       CustomPaint(
                         painter: const _Dashes(_print, vertical: true),
-                        child: const SizedBox(
+                        child: SizedBox(
                           width: _stub,
-                          height: 48,
+                          height: 54,
                           child: Center(
-                            child: Glyph(Mark.open, color: _print),
+                            child: Text(
+                              weight.isEmpty ? '—' : weight,
+                              style: const TextStyle(
+                                  color: _print, fontWeight: FontWeight.bold),
+                            ),
                           ),
                         ),
                       ),
@@ -94,7 +129,7 @@ class TicketButton extends StatelessWidget {
         child: FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: color,
-            foregroundColor: night,
+            foregroundColor: ink,
             minimumSize: const Size.fromHeight(58),
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10)),
@@ -183,4 +218,133 @@ class _Dashes extends CustomPainter {
   @override
   bool shouldRepaint(_Dashes old) =>
       old.color != color || old.vertical != vertical;
+}
+
+/// El boleto en blanco donde se escribe el enlace. Mientras se consulta,
+/// una luz roja lo escanea.
+class LinkTicket extends StatefulWidget {
+  const LinkTicket({
+    super.key,
+    required this.controller,
+    required this.scanning,
+    required this.onChanged,
+    required this.onPaste,
+  });
+
+  final TextEditingController controller;
+  final bool scanning;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onPaste;
+
+  @override
+  State<LinkTicket> createState() => _LinkTicketState();
+}
+
+class _LinkTicketState extends State<LinkTicket>
+    with SingleTickerProviderStateMixin {
+  static const _side = 96.0;
+  static const _laser = Color(0xFFE0301E);
+
+  late final _scan = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1300));
+
+  @override
+  void didUpdateWidget(LinkTicket old) {
+    super.didUpdateWidget(old);
+    if (widget.scanning && !MediaQuery.disableAnimationsOf(context)) {
+      if (!_scan.isAnimating) _scan.repeat(reverse: true);
+    } else {
+      _scan.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _scan.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ClipPath(
+        clipper: const _Notches(stub: _side),
+        child: Material(
+          color: ivory,
+          borderRadius: BorderRadius.circular(12),
+          child: Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, _side + 14, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('DESTINO DEL ENLACE',
+                        style:
+                            TextStyle(color: Color(0xFF6F6248), fontSize: 12)),
+                    TextField(
+                      controller: widget.controller,
+                      minLines: 1,
+                      maxLines: 4,
+                      onChanged: widget.onChanged,
+                      cursorColor: _print,
+                      style: const TextStyle(color: _print, fontSize: 16),
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        hintText: 'escribe o pega aquí',
+                        hintStyle: TextStyle(color: Color(0xFF8A7D60)),
+                        enabledBorder: UnderlineInputBorder(
+                            borderSide: BorderSide(color: Color(0xFFA99C7D))),
+                        focusedBorder: UnderlineInputBorder(
+                            borderSide: BorderSide(color: _print, width: 2)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                top: 0,
+                bottom: 0,
+                right: 0,
+                width: _side,
+                child: Material(
+                  color: amber,
+                  child: InkWell(
+                    onTap: widget.onPaste,
+                    child: const CustomPaint(
+                      painter: _Dashes(_print, vertical: true),
+                      child: Center(
+                        child: Text('PEGAR',
+                            style: TextStyle(
+                                color: _print, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (widget.scanning)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: AnimatedBuilder(
+                      animation: _scan,
+                      builder: (context, _) => Align(
+                        alignment: Alignment(_scan.value * 2 - 1, 0),
+                        child: Container(
+                          width: 4,
+                          decoration: const BoxDecoration(
+                            color: _laser,
+                            boxShadow: [
+                              BoxShadow(
+                                  color: _laser,
+                                  blurRadius: 18,
+                                  spreadRadius: 4),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
 }

@@ -8,11 +8,13 @@ enum Mark {
   queue,
   history,
   settings,
-  paste,
+  manual,
+  subtitles,
+  extras,
+  format,
   list,
   cut,
   to,
-  open,
   video,
   audio,
   retry,
@@ -109,11 +111,21 @@ class _Painter extends CustomPainter {
         stroke([16, 3, 16, 21]);
         box(4.5, 6, 7, 4.5, fill);
         box(12.5, 13.5, 7, 4.5, fill);
-      // Un boleto que entra en la ranura.
-      case Mark.paste:
-        stroke([3, 17, 3, 21, 21, 21, 21, 17]);
-        box(8, 3, 8, 8, fill);
-        stroke([8, 13, 12, 17, 16, 13]);
+      // Un folleto abierto.
+      case Mark.manual:
+        stroke([12, 6, 3, 4, 3, 18, 12, 20, 21, 18, 21, 4, 12, 6, 12, 20]);
+      // Una pantalla con dos líneas de diálogo.
+      case Mark.subtitles:
+        box(3, 4, 18, 16);
+        stroke([7, 12, 17, 12]);
+        stroke([7, 16, 13, 16]);
+      // Una estrella de cuatro puntas.
+      case Mark.extras:
+        stroke([12, 3, 14.5, 9.5, 21, 12, 14.5, 14.5, 12, 21, 9.5, 14.5, 3, 12,
+          9.5, 9.5, 12, 3]);
+      // Una hoja con la esquina doblada.
+      case Mark.format:
+        stroke([14, 3, 6, 3, 6, 21, 19, 21, 19, 8, 14, 3, 14, 8, 19, 8]);
       case Mark.list:
         for (final y in [6.0, 12.0, 18.0]) {
           box(3, y - 2, 4, 4, fill);
@@ -128,9 +140,6 @@ class _Painter extends CustomPainter {
       case Mark.to:
         stroke([4, 12, 19, 12]);
         stroke([13, 6, 20, 12, 13, 18]);
-      // La V de Vertiz apuntando hacia abajo: abrir o elegir.
-      case Mark.open:
-        stroke([6, 9, 12, 16, 18, 9]);
       case Mark.video:
         box(3, 4, 18, 16);
         canvas.drawPath(

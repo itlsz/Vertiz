@@ -14,12 +14,41 @@ enum Choice {
   p240('240p', 240),
   p144('144p', 144),
   mp3('MP3'),
-  m4a('M4A');
+  m4a('M4A'),
+  flac('FLAC'),
+  opus('Opus'),
+  wav('WAV');
 
   const Choice(this.label, [this.height]);
   final String label;
   final int? height;
-  bool get isAudio => this == mp3 || this == m4a;
+  bool get isAudio => height == null && this != best;
+}
+
+/// Lo que se puede añadir a una descarga.
+enum Extra {
+  subtitles('Subtítulos'),
+  autoSubs('También automáticos'),
+  embedSubs('Dentro del video'),
+  cover('Carátula'),
+  chapters('Capítulos'),
+  splitChapters('Separar por capítulos'),
+  sponsor('Quitar patrocinios'),
+  thumbnail('Guardar miniatura'),
+  mkv('Archivo MKV'),
+  bitrate320('MP3 a 320 kbps');
+
+  const Extra(this.label);
+  final String label;
+
+  /// Si tiene sentido con lo elegido: sin subtítulos en audio, por ejemplo.
+  bool appliesTo(Choice choice) => switch (this) {
+        subtitles || autoSubs || embedSubs || mkv => !choice.isAudio,
+        bitrate320 => choice == Choice.mp3,
+        // WAV no admite imagen dentro.
+        cover => choice != Choice.wav,
+        _ => true,
+      };
 }
 
 /// Un tramo del video, en segundos.
@@ -157,7 +186,17 @@ List<String> buildArgs({
   required String outputDir,
   String? ffmpegDir,
   Section? section,
+  Set<Extra> extras = const {},
 }) {
+  final wanted = extras.where((extra) => extra.appliesTo(choice)).toSet();
+  bool has(Extra extra) => wanted.contains(extra);
+  final subtitles =
+      has(Extra.subtitles) || has(Extra.autoSubs) || has(Extra.embedSubs);
+  // Cambian el contenido del archivo, así que también su nombre.
+  final mark = [
+    if (has(Extra.bitrate320)) ' 320',
+    if (has(Extra.sponsor)) ' sin patrocinios',
+  ].join();
   // "res" prefiere la mayor resolución que no pase del límite.
   final limit = choice.height == null ? 'res,' : 'res:${choice.height},';
   final range = section == null
@@ -177,7 +216,7 @@ List<String> buildArgs({
     '-P', outputDir,
     // La calidad va en el nombre para no confundir dos descargas del mismo video.
     '-o',
-    '%(title).80B [%(id)s] ${choice.name}${section == null ? '' : ' ${section.start}-${section.end ?? 'fin'}'}.%(ext)s',
+    '%(title).80B [%(id)s] ${choice.name}${section == null ? '' : ' ${section.start}-${section.end ?? 'fin'}'}$mark.%(ext)s',
     // Recorta en el segundo exacto, aunque tarda más.
     if (range != null) ...[
       '--download-sections', range,
@@ -187,12 +226,29 @@ List<String> buildArgs({
     if (choice.isAudio) ...[
       '-x',
       '--audio-format', choice.name,
-      '--audio-quality', '0',
+      '--audio-quality', has(Extra.bitrate320) ? '320K' : '0',
       '--embed-metadata',
     ] else ...[
       '-f', 'bv*+ba/b',
       '-S', '${limit}vcodec:h264,acodec:aac',
-      '--merge-output-format', 'mp4',
+      '--merge-output-format', has(Extra.mkv) ? 'mkv' : 'mp4',
+      if (has(Extra.mkv)) ...['--remux-video', 'mkv'],
+    ],
+    if (subtitles) ...[
+      // Solo dentro del video no deja el archivo SRT aparte.
+      if (has(Extra.subtitles) || !has(Extra.embedSubs)) '--write-subs',
+      if (has(Extra.autoSubs)) '--write-auto-subs',
+      '--sub-langs', 'es,es-419,es-ES,en,en-US',
+      '--convert-subs', 'srt',
+      if (has(Extra.embedSubs)) '--embed-subs',
+    ],
+    if (has(Extra.cover)) '--embed-thumbnail',
+    if (has(Extra.chapters)) '--embed-chapters',
+    if (has(Extra.splitChapters)) '--split-chapters',
+    if (has(Extra.sponsor)) ...['--sponsorblock-remove', 'sponsor'],
+    if (has(Extra.thumbnail)) ...[
+      '--write-thumbnail',
+      '--convert-thumbnails', 'jpg',
     ],
     // Todo lo que siga a "--" es un enlace, nunca una opción.
     '--',
@@ -262,6 +318,7 @@ class Downloader {
     String outputDir,
     void Function(double) onProgress, {
     Section? section,
+    Set<Extra> extras = const {},
     void Function(String)? onThumbnail,
   }) async {
     _cancelled = false;
@@ -285,6 +342,7 @@ class Downloader {
         outputDir: outputDir,
         ffmpegDir: File(ffmpeg).parent.path,
         section: section,
+        extras: extras,
       ),
       // yt-dlp también necesita encontrar a Deno.
       environment: {

@@ -9,6 +9,7 @@ import 'downloader.dart';
 import 'glyphs.dart';
 import 'ticket.dart';
 import 'board.dart';
+import 'drawers.dart';
 
 class DownloadPage extends StatefulWidget {
   const DownloadPage(this.state, {super.key});
@@ -155,7 +156,28 @@ class _DownloadPageState extends State<DownloadPage> {
         Choice.p240 || Choice.p144 => 'Mínimo',
         Choice.mp3 => 'En todas partes',
         Choice.m4a => 'Original',
+        Choice.flac => 'Sin pérdida',
+        Choice.opus => 'Ligero',
+        Choice.wav => 'Sin comprimir',
       };
+
+  /// La mayor resolución del enlace: lo que se baja al elegir "Mejor".
+  int? get _top => _info?.heights.keys.fold<int>(0, (a, b) => a > b ? a : b);
+
+  int? _bytes(Choice choice) => choice == Choice.best
+      ? _info?.heights[_top]
+      : _info?.sizeFor(choice);
+
+  String _bestName() {
+    final top = _top;
+    if (top == null || top == 0) return 'La mayor';
+    return switch (top) { 2160 => '4K', 1440 => '2K', _ => '${top}p' };
+  }
+
+  String _size(Choice choice) {
+    final bytes = _bytes(choice);
+    return bytes == null ? '' : '${(bytes / 1048576).ceil()} MB';
+  }
 
   Widget _board(Item? running) {
     final info = _info;
@@ -168,10 +190,10 @@ class _DownloadPageState extends State<DownloadPage> {
       Choice.p480,
       Choice.p360,
     ];
-    String size(Choice choice) {
-      final bytes = info?.sizeFor(choice);
-      return bytes == null ? '' : '${(bytes / 1048576).ceil()} MB';
-    }
+    final largest = Choice.values
+        .where((c) => c.isAudio == current.isAudio)
+        .map((c) => _bytes(c) ?? 0)
+        .fold(0, (a, b) => a > b ? a : b);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
@@ -187,7 +209,7 @@ class _DownloadPageState extends State<DownloadPage> {
               running == null
                   ? 'Salidas'
                   : 'Bajando ${((running.progress ?? 0) * 100).round()}%',
-              color: amber,
+              color: gold,
               size: 24,
             ),
           ),
@@ -205,8 +227,12 @@ class _DownloadPageState extends State<DownloadPage> {
                     (info == null && current == choice)))
               Ticket(
                 label: choice == Choice.best ? 'Mejor' : choice.label,
-                detail: [_kind(choice), if (size(choice) != '') size(choice)]
-                    .join(' · '),
+                detail:
+                    '${choice == Choice.best ? _bestName() : _kind(choice)} · ${choice.isAudio ? choice.label : 'MP4'}',
+                weight: _size(choice),
+                share: _bytes(choice) == null
+                    ? null
+                    : _bytes(choice)! / largest,
                 selected: current == choice,
                 onTap: () => _choose(choice),
               ),
@@ -223,56 +249,16 @@ class _DownloadPageState extends State<DownloadPage> {
     final running = widget.state.queue
         .where((item) => item.status == Status.running)
         .firstOrNull;
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        TextField(
-          controller: _links,
-          minLines: 1,
-          maxLines: 4,
-          onChanged: (_) => _reset(),
-          decoration: InputDecoration(
-            hintText: 'Pega uno o varios enlaces',
-            filled: true,
-            fillColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05),
-            suffixIcon: IconButton(
-              tooltip: 'Pegar',
-              icon: const Glyph(Mark.paste),
-              onPressed: _paste,
-            ),
-          ),
-        ),
-        if (_loading) ...const [
-          SizedBox(height: 8),
-          Text('Cargando las calidades de este enlace…'),
-          LinearProgressIndicator(),
-        ],
-        if (info != null) _card(info),
-        const SizedBox(height: 16),
-        _board(_links.text.isEmpty ? running : null),
-        const SizedBox(height: 16),
-        Perforated(
-          child: SegmentedButton<bool>(
-            expandedInsets: EdgeInsets.zero,
-            showSelectedIcon: false,
-            style: SegmentedButton.styleFrom(
-              selectedBackgroundColor: ivory,
-              selectedForegroundColor: night,
-              side: BorderSide.none,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(7)),
-            ),
-            segments: const [
-              ButtonSegment(value: false, label: Text('VIDEO')),
-              ButtonSegment(value: true, label: Text('AUDIO')),
-            ],
-            selected: {audio},
-            onSelectionChanged: (value) =>
-                _choose(value.first ? Choice.mp3 : Choice.p1080),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TicketButton(label: 'SACAR BOLETO', color: color, onTap: _add),
+    final size = _size(widget.state.choice);
+    final video = [
+      _summary(info),
+      const SizedBox(height: 12),
+      ..._chosen(),
+      TicketButton(
+        label: size.isEmpty ? 'DESCARGAR' : 'DESCARGAR · $size',
+        color: color,
+        onTap: _add,
+      ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -289,107 +275,163 @@ class _DownloadPageState extends State<DownloadPage> {
               ],
             ),
           ),
-        const SizedBox(height: 12),
-        _stubCard(
-          color: ivory,
-          child: SwitchListTile(
-            secondary: const Glyph(Mark.list, color: night),
-            title: const Text('Lista completa',
-                style: TextStyle(color: night, fontWeight: FontWeight.bold)),
-            activeTrackColor: night,
-            value: _playlist,
-            onChanged: (value) {
-              _playlist = value;
-              _reset();
-            },
+      const SizedBox(height: 12),
+      Drawers(
+        state: widget.state,
+        playlist: _playlist,
+        onPlaylist: (value) {
+          _playlist = value;
+          _reset();
+        },
+        from: _from,
+        to: _to,
+      ),
+    ];
+    final qualities = [
+        Perforated(
+          child: SegmentedButton<bool>(
+            expandedInsets: EdgeInsets.zero,
+            showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(
+              selectedBackgroundColor: light ? ink : ivory,
+              selectedForegroundColor: light ? amber : ink,
+              side: BorderSide.none,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(7)),
+            ),
+            segments: const [
+              ButtonSegment(value: false, label: Text('VIDEO')),
+              ButtonSegment(value: true, label: Text('AUDIO')),
+            ],
+            selected: {audio},
+            onSelectionChanged: (value) =>
+                _choose(value.first ? Choice.mp3 : Choice.p1080),
           ),
         ),
-        const SizedBox(height: 8),
-        _stubCard(
-          color: amber,
-          child: ExpansionTile(
-            leading: const Glyph(Mark.cut, color: night),
-            trailing: const Glyph(Mark.open, color: night),
-            title: const Text('Recortar',
-                style: TextStyle(fontWeight: FontWeight.bold)),
-            textColor: night,
-            collapsedTextColor: night,
-            iconColor: night,
-            collapsedIconColor: night,
-            shape: const Border(),
-            collapsedShape: const Border(),
-            // Lo escrito no se pierde al plegar.
-            maintainState: true,
-            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            children: [
-              Row(
-                children: [
-                  Expanded(child: _time(_from, 'desde')),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 10),
-                    child: Glyph(Mark.to, color: night),
-                  ),
-                  Expanded(child: _time(_to, 'hasta')),
-                ],
-              ),
-            ],
+      const SizedBox(height: 12),
+      _board(_links.text.isEmpty ? running : null),
+    ];
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        LinkTicket(
+          controller: _links,
+          scanning: _loading,
+          onChanged: (_) => _reset(),
+          onPaste: _paste,
+        ),
+        if (_loading)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text('Escaneando el boleto…'),
           ),
+        const SizedBox(height: 16),
+        LayoutBuilder(
+          builder: (context, box) {
+            Widget column(List<Widget> children) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                );
+            if (box.maxWidth < 640) {
+              return column(
+                  [...qualities, const SizedBox(height: 16), ...video]);
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: column(video)),
+                const SizedBox(width: 16),
+                Expanded(child: column(qualities)),
+              ],
+            );
+          },
         ),
       ],
     );
   }
 
-  Widget _stubCard({required Color color, required Widget child}) => Material(
-        color: color,
-        borderRadius: BorderRadius.circular(10),
-        clipBehavior: Clip.antiAlias,
-        child: child,
-      );
-
-  Widget _time(TextEditingController controller, String hint) => TextField(
-        controller: controller,
-        textAlign: TextAlign.center,
-        cursorColor: amber,
-        style: const TextStyle(
-            color: amber, fontSize: 18, fontWeight: FontWeight.bold),
-        decoration: InputDecoration(
-          hintText: '$hint m:ss',
-          hintStyle: const TextStyle(color: Colors.white54, fontSize: 14),
-          filled: true,
-          fillColor: night,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-            borderSide: BorderSide.none,
-          ),
+  /// El resumen de lo marcado, impreso antes del botón.
+  List<Widget> _chosen() {
+    final state = widget.state;
+    final names = [
+      for (final extra in Extra.values)
+        if (state.extras.contains(extra) && extra.appliesTo(state.choice))
+          extra.label,
+    ];
+    if (names.isEmpty) return const [];
+    return [
+      Container(
+        padding: const EdgeInsets.all(12),
+        margin: const EdgeInsets.only(bottom: 8),
+        decoration: BoxDecoration(
+          color: ivory,
+          borderRadius: BorderRadius.circular(10),
         ),
-      );
+        child: Text('TU BOLETO INCLUYE: ${names.join(', ')}',
+            style: const TextStyle(color: ink)),
+      ),
+    ];
+  }
 
-  Widget _card(MediaInfo info) {
+  Widget _summary(MediaInfo? info) {
+    Widget blank(Widget child) => ColoredBox(
+          color: night,
+          child: Center(child: child),
+        );
+    final icon = Glyph(Mark.video, color: gold, size: 40);
+    final thumbnail = info?.thumbnail;
     final details = [
-      if (info.uploader != null) info.uploader!,
-      if (info.duration != null) formatTime(info.duration!),
-      if (info.entries.isNotEmpty)
+      if (info?.uploader != null) info!.uploader!,
+      if (info != null && info.entries.isNotEmpty)
         '${_selected.length} de ${info.entries.length} videos',
     ].join(' · ');
-    return Card(
-      margin: const EdgeInsets.only(top: 16),
-      child: Column(
-        children: [
-          ListTile(
-            leading: info.thumbnail == null
-                ? const Glyph(Mark.video)
-                : Image.network(
-                    info.thumbnail!,
-                    width: 96,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const Glyph(Mark.video),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: AspectRatio(
+            aspectRatio: 16 / 9,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (info == null)
+                  blank(Text('Aquí verás tu video',
+                      style: TextStyle(color: cream)))
+                else if (thumbnail == null)
+                  blank(icon)
+                else
+                  Image.network(thumbnail,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => blank(icon)),
+                if (info?.duration != null)
+                  Positioned(
+                    right: 8,
+                    bottom: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      color: night,
+                      child: Text(formatTime(info!.duration!),
+                          style: TextStyle(color: cream, fontSize: 12)),
+                    ),
                   ),
-            title: Text(info.title),
-            subtitle: Text(details),
+              ],
+            ),
           ),
-          if (info.entries.isNotEmpty)
-            SizedBox(
-              height: 240,
+        ),
+        if (info != null) ...[
+          const SizedBox(height: 8),
+          Text(info.title,
+              style:
+                  const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          if (details.isNotEmpty) Text(details),
+        ],
+        if (info != null && info.entries.isNotEmpty)
+          SizedBox(
+            height: 220,
+            child: Material(
+              color: Colors.transparent,
               child: ListView.builder(
                 itemCount: info.entries.length,
                 itemBuilder: (context, i) {
@@ -405,8 +447,8 @@ class _DownloadPageState extends State<DownloadPage> {
                 },
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
