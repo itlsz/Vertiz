@@ -2,18 +2,22 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
+import 'android.dart';
 import 'downloader.dart';
 
 enum Status { waiting, running, done, failed, cancelled }
 
 class Item {
-  Item(this.url, this.choice, [this.section, this.extras = const {}]);
+  Item(this.url, this.choice,
+      [this.section, this.extras = const {}, this.tune = const Tune()]);
 
   final String url;
   final Choice choice;
   final Section? section;
   final Set<Extra> extras;
+  final Tune tune;
   Status status = Status.waiting;
   double? progress;
   String? path;
@@ -44,9 +48,11 @@ class AppState extends ChangeNotifier {
 
   /// Lo marcado en los cajones.
   final extras = <Extra>{};
+  Tune tune = const Tune();
   bool _working = false;
 
   static File defaultFile() {
+    if (Platform.isAndroid) return File('${Android.files}/datos.json');
     final env = Platform.environment;
     final base = Platform.isWindows
         ? env['APPDATA']
@@ -58,7 +64,7 @@ class AppState extends ChangeNotifier {
   /// Pone en la cola los enlaces de [text] y devuelve cuántos encontró.
   int add(String text, {Section? section}) {
     final urls = extractUrls(text);
-    queue.addAll(urls.map((url) => Item(url, choice, section, {...extras})));
+    queue.addAll(urls.map((url) => Item(url, choice, section, {...extras}, tune)));
     notifyListeners();
     _work();
     return urls.length;
@@ -82,6 +88,7 @@ class AppState extends ChangeNotifier {
         },
             section: item.section,
             extras: item.extras,
+            tune: item.tune,
             onThumbnail: (url) => item.thumbnail = url);
         item.path = path;
         item.status = path == null ? Status.cancelled : Status.done;
@@ -95,6 +102,9 @@ class AppState extends ChangeNotifier {
         }
       } on DownloadException catch (e) {
         item.error = e.message;
+        item.status = Status.failed;
+      } on PlatformException catch (e) {
+        item.error = e.message ?? e.code;
         item.status = Status.failed;
       } on IOException catch (e) {
         item.error = '$e';
@@ -137,6 +147,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void adjust(Tune tune) {
+    this.tune = tune;
+    _save();
+    notifyListeners();
+  }
+
   void update({String? outputDir, Choice? choice, bool? dark}) {
     final folder = outputDir?.trim();
     if (folder != null && folder.isNotEmpty) this.outputDir = folder;
@@ -157,6 +173,8 @@ class AppState extends ChangeNotifier {
       outputDir = data['outputDir'] as String;
       choice = Choice.values.byName(data['choice'] as String);
       dark = data['board'] as bool? ?? true;
+      tune = Tune.fromJson(
+          (data['tune'] as Map?)?.cast<String, dynamic>() ?? const {});
       extras.addAll(((data['extras'] as List?) ?? const [])
           .map((name) => Extra.values.byName(name as String)));
     } catch (e) {
@@ -177,6 +195,7 @@ class AppState extends ChangeNotifier {
         'choice': choice.name,
         'board': dark,
         'extras': [for (final extra in extras) extra.name],
+        'tune': tune.toJson(),
       }));
     } on IOException catch (e) {
       debugPrint('No se pudieron guardar los datos: $e');

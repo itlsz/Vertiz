@@ -22,7 +22,7 @@ class ManualPage extends StatelessWidget {
           'El motor, yt-dlp, reconoce más de mil sitios. Si uno cambia, puede '
               'fallar hasta que actualices yt-dlp en Ajustes.'
         ),
-        ('Solo contenido público', 'Lo que se puede ver sin iniciar sesión.'),
+        ('Solo contenido público', 'Lo que puedas ver. En el computador, el cajón Red permite usar tu sesión.'),
       ]
     ),
     (
@@ -66,6 +66,22 @@ class ManualPage extends StatelessWidget {
               'y quitar patrocinios (solo YouTube).'
         ),
         ('Formato', 'Video en MKV o MP3 a 320 kbps.'),
+        (
+          'Archivo',
+          'Guardar la descripción y los datos del video, o usar nombres sin '
+              'espacios ni acentos.'
+        ),
+        (
+          'Red',
+          'Proxy, velocidad máxima y, en el computador, usar la sesión que ya '
+              'tienes en tu navegador. Chrome y Edge a veces no lo permiten en '
+              'Windows; Firefox suele funcionar.'
+        ),
+        (
+          'Experto',
+          'Escribe cualquier otra opción de yt-dlp. No se admiten las que '
+              'ejecutan otros programas, como --exec.'
+        ),
       ]
     ),
     (
@@ -98,9 +114,9 @@ class ManualPage extends StatelessWidget {
         ),
         (
           'Contenido privado',
-          'Cuentas privadas, historias o videos que piden iniciar sesión.'
+          'En el teléfono, lo que pida iniciar sesión.'
         ),
-        ('Todavía no', 'Fotos, historias, directos ni descargas desde el celular.'),
+        ('Todavía no', 'Fotos ni carruseles.'),
       ]
     ),
   ];

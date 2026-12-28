@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
+import 'android.dart';
 import 'app_state.dart';
 import 'board.dart';
 import 'glyphs.dart';
@@ -7,7 +10,11 @@ import 'manual_page.dart';
 import 'download_page.dart';
 import 'pages.dart';
 
-void main() => runApp(VertizApp(AppState(file: AppState.defaultFile())));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isAndroid) await Android.start();
+  runApp(VertizApp(AppState(file: AppState.defaultFile())));
+}
 
 class VertizApp extends StatefulWidget {
   const VertizApp(this.state, {super.key});
@@ -20,6 +27,23 @@ class VertizApp extends StatefulWidget {
 
 class _VertizAppState extends State<VertizApp> {
   int _page = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    Android.shared.addListener(_onShared);
+  }
+
+  @override
+  void dispose() {
+    Android.shared.removeListener(_onShared);
+    super.dispose();
+  }
+
+  /// Al compartir un enlace con Vertiz se vuelve a la pantalla principal.
+  void _onShared() {
+    if (Android.shared.value != null) setState(() => _page = 0);
+  }
 
   static const _sections = [
     (Mark.departures, 'Salidas'),

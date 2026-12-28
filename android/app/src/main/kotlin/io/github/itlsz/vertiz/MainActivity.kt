@@ -1,5 +1,158 @@
 package io.github.itlsz.vertiz
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import com.yausername.ffmpeg.FFmpeg
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.util.Collections
+import java.util.concurrent.Executors
 
-class MainActivity : FlutterActivity()
+/** Puente entre la app y el motor: yt-dlp y FFmpeg van dentro del APK. */
+class MainActivity : FlutterActivity() {
+    private lateinit var channel: MethodChannel
+    private var shared: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Al girar o volver de recientes no se repite lo compartido.
+        val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromHistory) shared = sharedText(intent)
+        // Hasta Android 10 hay que pedir permiso para escribir en Descargas.
+        val permission = Manifest.permission.WRITE_EXTERNAL_STORAGE
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q &&
+            checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(permission), 1)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        sharedText(intent)?.let { channel.invokeMethod("shared", it) }
+    }
+
+    private fun sharedText(intent: Intent): String? =
+        if (intent.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT) else null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vertiz/engine")
+        channel.setMethodCallHandler(::handle)
+    }
+
+    private fun handle(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "start" -> {
+                val downloads =
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                result.success(
+                    mapOf(
+                        "downloads" to File(downloads, "Vertiz").path,
+                        "files" to filesDir.path,
+                        "shared" to shared,
+                    ),
+                )
+                shared = null
+            }
+            "run" -> run(call.argument("id")!!, call.argument("args")!!, result)
+            "cancel" -> {
+                val id: String = call.argument("id")!!
+                cancelled.add(id)
+                YoutubeDL.getInstance().destroyProcessById(id)
+                result.success(null)
+            }
+            "update" -> background(result) { update() }
+            "open" -> {
+                open(call.argument("path")!!)
+                result.success(null)
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun run(id: String, args: List<String>, result: MethodChannel.Result) {
+        background(result) {
+            prepare()
+            if (id in cancelled) return@background mapOf("ok" to false, "out" to "", "err" to "")
+            // Todo va como argumentos propios, con el enlace después de "--".
+            val request = YoutubeDLRequest(emptyList<String>()).addCommands(args)
+            try {
+                val response = YoutubeDL.getInstance().execute(request, id) { _, _, line ->
+                    runOnUiThread { channel.invokeMethod("line", mapOf("id" to id, "line" to line)) }
+                }
+                mapOf("ok" to true, "out" to response.out, "err" to response.err)
+            } catch (e: YoutubeDL.CanceledException) {
+                mapOf("ok" to false, "out" to "", "err" to "")
+            } catch (e: Exception) {
+                mapOf("ok" to false, "out" to "", "err" to (e.message ?: e.toString()))
+            }
+        }
+    }
+
+    /** La primera vez desempaqueta el motor y trae el yt-dlp más reciente. */
+    private fun prepare() = synchronized(lock) {
+        if (ready) return@synchronized
+        YoutubeDL.getInstance().init(applicationContext)
+        FFmpeg.getInstance().init(applicationContext)
+        ready = true
+        // El que viene dentro envejece pronto. Sin internet se sigue con ese.
+        if (YoutubeDL.getInstance().version(applicationContext) == null) {
+            try {
+                update()
+            } catch (e: Exception) {
+                android.util.Log.w("Vertiz", "No se pudo actualizar yt-dlp", e)
+            }
+        }
+    }
+
+    private fun update(): String {
+        prepare()
+        val status = YoutubeDL.getInstance()
+            .updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel.STABLE)
+        return status?.name ?: ""
+    }
+
+    private fun open(path: String) {
+        MediaScannerConnection.scanFile(applicationContext, arrayOf(path), null) { _, uri ->
+            if (uri == null) return@scanFile
+            val view = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, contentResolver.getType(uri))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                startActivity(view)
+            } catch (e: ActivityNotFoundException) {
+                android.util.Log.w("Vertiz", "Nada puede abrir $path", e)
+            }
+        }
+    }
+
+    private fun background(result: MethodChannel.Result, work: () -> Any?) {
+        executor.execute {
+            try {
+                val value = work()
+                runOnUiThread { result.success(value) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("engine", e.message ?: e.toString(), null) }
+            }
+        }
+    }
+
+    private companion object {
+        val executor = Executors.newCachedThreadPool()
+        val cancelled: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+        val lock = Any()
+        var ready = false
+    }
+}

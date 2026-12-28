@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'app_state.dart';
@@ -36,11 +38,18 @@ class _DrawersState extends State<Drawers> {
       Extra.splitChapters,
       Extra.sponsor,
       Extra.thumbnail,
+      Extra.liveStart,
     ],
     'Formato': [Extra.mkv, Extra.bitrate320],
+    'Archivo': [Extra.description, Extra.infoJson, Extra.simpleNames],
     'Lista': <Extra>[],
     'Recorte': <Extra>[],
+    'Red': <Extra>[],
+    'Experto': <Extra>[],
   };
+
+  /// Los cajones que se muestran sea cual sea la calidad.
+  static const _always = ['Lista', 'Recorte', 'Red', 'Experto'];
 
   /// Para qué sirve cada opción.
   static const _hints = {
@@ -54,6 +63,10 @@ class _DrawersState extends State<Drawers> {
     Extra.thumbnail: 'La imagen, en un archivo aparte',
     Extra.mkv: 'En lugar de MP4',
     Extra.bitrate320: 'Pesa más; no mejora un audio pobre',
+    Extra.description: 'El texto del video, en un archivo aparte',
+    Extra.infoJson: 'Título, autor y fecha en un archivo JSON',
+    Extra.simpleNames: 'Sin espacios ni acentos',
+    Extra.liveStart: 'Solo en directos que lo permiten',
   };
 
   Widget _switch(
@@ -87,8 +100,11 @@ class _DrawersState extends State<Drawers> {
     'Subtítulos': Mark.subtitles,
     'Extras': Mark.extras,
     'Formato': Mark.format,
+    'Archivo': Mark.folder,
     'Lista': Mark.list,
     'Recorte': Mark.cut,
+    'Red': Mark.network,
+    'Experto': Mark.expert,
   };
 
   Widget _flap(String group, bool open) {
@@ -154,6 +170,10 @@ class _DrawersState extends State<Drawers> {
   /// Cuántas cosas hay marcadas en el cajón.
   int _count(String group) => switch (group) {
         'Lista' => widget.playlist ? 1 : 0,
+        'Red' => [_tune.proxy, _tune.rate, _tune.cookies]
+            .where((value) => value.isNotEmpty)
+            .length,
+        'Experto' => splitArgs(_tune.expert).isEmpty ? 0 : 1,
         'Recorte' =>
           widget.from.text.isEmpty && widget.to.text.isEmpty ? 0 : 1,
         _ => _useful(group).where(widget.state.extras.contains).length,
@@ -179,7 +199,103 @@ class _DrawersState extends State<Drawers> {
         ),
       );
 
+  Tune get _tune => widget.state.tune;
+
+  Widget _write(String label, String hint, String value,
+          ValueChanged<String> onChanged,
+          {int lines = 1}) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: TextFormField(
+          initialValue: value,
+          onChanged: onChanged,
+          minLines: 1,
+          maxLines: lines,
+          cursorColor: ink,
+          style: const TextStyle(color: ink, fontSize: 14),
+          decoration: InputDecoration(
+            labelText: label,
+            labelStyle: const TextStyle(color: ink),
+            hintText: hint,
+            hintStyle: TextStyle(color: ink.withValues(alpha: 0.45)),
+            isDense: true,
+          ),
+        ),
+      );
+
+  Widget _network() => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _write('Proxy', 'http://servidor:puerto', _tune.proxy,
+                (value) => widget.state.adjust(_tune.copyWith(proxy: value))),
+            _write('Velocidad máxima', '2M son 2 MB por segundo', _tune.rate,
+                (value) => widget.state.adjust(_tune.copyWith(rate: value))),
+            // En el teléfono una app no puede leer la sesión del navegador.
+            if (!Platform.isAndroid) ...[
+              const SizedBox(height: 6),
+              const Text('Usar mi sesión de este navegador',
+                  style: TextStyle(color: ink, fontSize: 12)),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final (value, label) in [
+                    ('', 'Ninguno'),
+                    ('firefox', 'Firefox'),
+                    ('chrome', 'Chrome'),
+                    ('edge', 'Edge'),
+                    ('brave', 'Brave'),
+                    if (Platform.isMacOS) ('safari', 'Safari'),
+                  ])
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: _tune.cookies == value,
+                      showCheckmark: false,
+                      selectedColor: amber,
+                      backgroundColor: ivory,
+                      labelStyle: const TextStyle(color: ink),
+                      onSelected: (_) => widget.state
+                          .adjust(_tune.copyWith(cookies: value)),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      );
+
+  Widget _expert() {
+    final blocked = blockedOption(splitArgs(_tune.expert));
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _write(
+              'Opciones de yt-dlp',
+              '--retries 20 --write-comments',
+              _tune.expert,
+              (value) => widget.state.adjust(_tune.copyWith(expert: value)),
+              lines: 4),
+          Text(
+            blocked == null
+                ? 'Se añaden a cada descarga. Úsalas solo si sabes qué hacen.'
+                : '"$blocked" no se admite: ejecuta otros programas.',
+            style: TextStyle(
+                color: blocked == null
+                    ? ink.withValues(alpha: 0.65)
+                    : const Color(0xFFB3200F),
+                fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _content(String group) => switch (group) {
+        'Red' => _network(),
+        'Experto' => _expert(),
         'Recorte' => Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: Row(
@@ -214,21 +330,31 @@ class _DrawersState extends State<Drawers> {
 
   @override
   Widget build(BuildContext context) {
-    // Lista y Recorte no dependen de la calidad.
-    final names = _groups.keys.where((group) =>
-        group == 'Lista' || group == 'Recorte' || _useful(group).isNotEmpty);
+    final names = _groups.keys
+        .where((group) =>
+            _always.contains(group) || _useful(group).isNotEmpty)
+        .toList();
     final open = names.contains(_open) ? _open : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            for (final (i, group) in names.indexed) ...[
-              if (i > 0) const SizedBox(width: 8),
-              Expanded(child: _flap(group, open == group)),
-            ],
-          ],
-        ),
+        // Filas de cuatro fichas; los huecos mantienen el tamaño.
+        for (var start = 0; start < names.length; start += 4)
+          Padding(
+            padding: EdgeInsets.only(top: start == 0 ? 0 : 8),
+            child: Row(
+              children: [
+                for (var i = start; i < start + 4; i++) ...[
+                  if (i > start) const SizedBox(width: 8),
+                  Expanded(
+                    child: i < names.length
+                        ? _flap(names[i], open == names[i])
+                        : const SizedBox(),
+                  ),
+                ],
+              ],
+            ),
+          ),
         if (open != null)
           Container(
             margin: const EdgeInsets.only(top: 8),

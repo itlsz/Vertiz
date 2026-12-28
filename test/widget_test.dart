@@ -15,6 +15,7 @@ class FakeDownloader extends Downloader {
       void Function(double) onProgress,
       {Section? section,
       Set<Extra> extras = const {},
+      Tune tune = const Tune(),
       void Function(String)? onThumbnail}) {
     final completer = Completer<String?>();
     pending.add(completer);
@@ -25,7 +26,8 @@ class FakeDownloader extends Downloader {
   void cancel() => pending.last.complete(null);
 
   @override
-  Future<MediaInfo> probe(String url, {bool playlist = false}) async =>
+  Future<MediaInfo> probe(String url,
+          {bool playlist = false, Tune tune = const Tune()}) async =>
       const MediaInfo(title: 'Video de prueba', heights: {720: null});
 }
 
@@ -60,6 +62,23 @@ void main() {
     expect(args(Choice.mp3), isNot(contains('--write-subs')));
     expect(args(Choice.wav), isNot(contains('--embed-thumbnail')));
     expect(args(Choice.wav).last, 'https://x.co/a');
+  });
+
+  test('el modo experto respeta comillas y rechaza ejecutar programas', () {
+    expect(splitArgs('--retries 5 -o "mi video.%(ext)s"'),
+        ['--retries', '5', '-o', 'mi video.%(ext)s']);
+    for (final bad in ['--exec calc', '--exe=calc', '--downloader x', '--']) {
+      expect(blockedOption(splitArgs(bad)), isNotNull, reason: bad);
+    }
+    expect(blockedOption(splitArgs('--retries 5 --write-comments')), isNull);
+    final args = buildArgs(
+        url: 'https://x.co/a',
+        choice: Choice.p720,
+        outputDir: 'd',
+        tune: const Tune(rate: '2M', cookies: 'firefox', expert: '--retries 5'));
+    expect(args, containsAllInOrder(['--limit-rate', '2M', '--retries', '5']));
+    expect(args, containsAllInOrder(['--cookies-from-browser', 'firefox']));
+    expect(args.sublist(args.length - 2), ['--', 'https://x.co/a']);
   });
 
   test('lee el avance y la ruta del archivo', () {

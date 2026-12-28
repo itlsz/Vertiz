@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'android.dart';
 import 'app_state.dart';
 import 'downloader.dart';
 import 'glyphs.dart';
@@ -33,7 +34,26 @@ class _DownloadPageState extends State<DownloadPage> {
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    Android.shared.addListener(_useShared);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _useShared());
+  }
+
+  /// El enlace que llegó desde "Compartir" en otra app.
+  void _useShared() {
+    final text = Android.shared.value;
+    if (text == null || !mounted) return;
+    Android.shared.value = null;
+    final urls = extractUrls(text);
+    if (urls.isEmpty) return;
+    _links.text = urls.first;
+    _reset();
+  }
+
+  @override
   void dispose() {
+    Android.shared.removeListener(_useShared);
     _timer?.cancel();
     _links.dispose();
     _from.dispose();
@@ -82,9 +102,12 @@ class _DownloadPageState extends State<DownloadPage> {
     String? error;
     try {
       info = await widget.state.downloader
-          .probe(urls.single, playlist: _playlist);
+          .probe(urls.single,
+          playlist: _playlist, tune: widget.state.tune);
     } on DownloadException catch (e) {
       error = e.message;
+    } on PlatformException catch (e) {
+      error = e.message ?? e.code;
     } on IOException catch (e) {
       error = '$e';
     }

@@ -14,6 +14,9 @@ enum Mark {
   format,
   list,
   cut,
+  folder,
+  network,
+  expert,
   to,
   video,
   audio,
@@ -131,6 +134,20 @@ class _Painter extends CustomPainter {
           box(3, y - 2, 4, 4, fill);
           stroke([11, y, 21, y]);
         }
+      // Una carpeta.
+      case Mark.folder:
+        stroke([3, 6, 9, 6, 11, 9, 21, 9, 21, 19, 3, 19, 3, 6]);
+      // Tres andenes unidos: la red.
+      case Mark.network:
+        stroke([12, 8, 12, 12, 5, 12, 5, 16]);
+        stroke([12, 12, 19, 12, 19, 16]);
+        box(9, 2, 6, 6, fill);
+        box(2, 16, 6, 6, fill);
+        box(16, 16, 6, 6, fill);
+      // El cursor de una consola.
+      case Mark.expert:
+        stroke([4, 6, 10, 12, 4, 18]);
+        stroke([13, 18, 20, 18]);
       // Tijera.
       case Mark.cut:
         canvas.drawCircle(const Offset(6, 7), 3, line);

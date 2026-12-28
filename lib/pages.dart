@@ -1,7 +1,9 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'android.dart';
 import 'app_state.dart';
 import 'board.dart';
 import 'downloader.dart';
@@ -14,7 +16,9 @@ bool isAudioFile(String path) => Choice.values
     .any((choice) => choice.isAudio && path.endsWith('.${choice.name}'));
 
 void showInFolder(String path) {
-  if (Platform.isWindows) {
+  if (Platform.isAndroid) {
+    Android.open(path);
+  } else if (Platform.isWindows) {
     Process.run('explorer.exe', ['/select,', path]);
   } else if (Platform.isMacOS) {
     Process.run('open', ['-R', path]);
@@ -219,7 +223,8 @@ class HistoryPage extends StatelessWidget {
   Widget _ticket(String path) {
     final exists = File(path).existsSync();
     return Tooltip(
-      message: '${fileName(path)}\nMostrar en la carpeta',
+      message:
+          '${fileName(path)}\n${Platform.isAndroid ? 'Abrir' : 'Mostrar en la carpeta'}',
       child: Material(
         color: ivory,
         borderRadius: BorderRadius.circular(10),
@@ -320,6 +325,15 @@ class _SettingsPageState extends State<SettingsPage> {
     });
     String message;
     try {
+      if (Platform.isAndroid) {
+        final updated = await Android.update();
+        if (!mounted) return;
+        setState(() {
+          _updating = false;
+          _message = updated ? 'yt-dlp actualizado.' : 'Ya estaba al día.';
+        });
+        return;
+      }
       final result = Platform.isWindows
           ? await Process.run('winget', ['upgrade', '--id', 'yt-dlp.yt-dlp', '-e'])
           : await Process.run(
@@ -327,6 +341,8 @@ class _SettingsPageState extends State<SettingsPage> {
       message = result.exitCode == 0
           ? 'yt-dlp actualizado.'
           : 'No había una versión nueva, o no se pudo actualizar.';
+    } on PlatformException catch (e) {
+      message = 'No se pudo actualizar: ${e.message}';
     } on ProcessException catch (e) {
       message = 'No se pudo actualizar: ${e.message}';
     }

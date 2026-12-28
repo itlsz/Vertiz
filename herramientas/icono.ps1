@@ -1,4 +1,4 @@
-# Dibuja el icono de Vertiz (una V en una ficha de tablero) para Windows y macOS.
+# Dibuja el icono de Vertiz (una V en una ficha de tablero) para Windows, macOS y Android.
 Add-Type -AssemblyName System.Drawing
 $raiz = Split-Path $PSScriptRoot
 
@@ -26,6 +26,12 @@ function New-Icono([int]$lado) {
     $img.Save($memoria, [Drawing.Imaging.ImageFormat]::Png)
     $img.Dispose()
     , $memoria.ToArray()
+}
+
+# Android: un PNG por densidad de pantalla.
+$densidades = [ordered]@{ mdpi = 48; hdpi = 72; xhdpi = 96; xxhdpi = 144; xxxhdpi = 192 }
+foreach ($d in $densidades.Keys) {
+    [IO.File]::WriteAllBytes("$raiz\android\app\src\main\res\mipmap-$d\ic_launcher.png", (New-Icono $densidades[$d]))
 }
 
 # macOS: un PNG por tamaño.

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'android.dart';
+
 /// Lo que se puede pedir: calidad de video o formato de audio.
 enum Choice {
   best('Mejor disponible'),
@@ -36,7 +38,11 @@ enum Extra {
   sponsor('Quitar patrocinios'),
   thumbnail('Guardar miniatura'),
   mkv('Archivo MKV'),
-  bitrate320('MP3 a 320 kbps');
+  bitrate320('MP3 a 320 kbps'),
+  description('Guardar descripción'),
+  infoJson('Guardar datos del video'),
+  simpleNames('Nombres sencillos'),
+  liveStart('Directo desde el inicio');
 
   const Extra(this.label);
   final String label;
@@ -50,6 +56,89 @@ enum Extra {
         _ => true,
       };
 }
+
+/// Los ajustes que se escriben: red, sesión y modo experto.
+class Tune {
+  const Tune({
+    this.proxy = '',
+    this.rate = '',
+    this.cookies = '',
+    this.expert = '',
+  });
+
+  Tune.fromJson(Map<String, dynamic> json)
+      : proxy = json['proxy'] as String? ?? '',
+        rate = json['rate'] as String? ?? '',
+        cookies = json['cookies'] as String? ?? '',
+        expert = json['expert'] as String? ?? '';
+
+  final String proxy;
+
+  /// Velocidad máxima, como "2M".
+  final String rate;
+
+  /// Navegador del que se toma la sesión iniciada.
+  final String cookies;
+
+  /// Opciones de yt-dlp escritas a mano.
+  final String expert;
+
+  Tune copyWith({String? proxy, String? rate, String? cookies, String? expert}) =>
+      Tune(
+        proxy: proxy ?? this.proxy,
+        rate: rate ?? this.rate,
+        cookies: cookies ?? this.cookies,
+        expert: expert ?? this.expert,
+      );
+
+  Map<String, String> toJson() =>
+      {'proxy': proxy, 'rate': rate, 'cookies': cookies, 'expert': expert};
+
+  /// Lo que también hace falta para consultar un enlace.
+  List<String> get network => [
+        if (proxy.trim().isNotEmpty) ...['--proxy', proxy.trim()],
+        if (cookies.isNotEmpty) ...['--cookies-from-browser', cookies],
+      ];
+}
+
+/// Parte el texto como lo haría una consola: espacios fuera, comillas juntas.
+List<String> splitArgs(String text) => [
+      for (final match
+          in RegExp(r'''(?:[^\s"']+|"[^"]*"|'[^']*')+''').allMatches(text))
+        match[0]!.replaceAllMapped(
+            RegExp(r""""([^"]*)"|'([^']*)'"""), (m) => m[1] ?? m[2]!),
+    ];
+
+/// Opciones que ejecutan programas o cargan código: no se aceptan.
+const _blocked = [
+  'exec',
+  'exec-before-download',
+  'downloader',
+  'downloader-args',
+  'external-downloader',
+  'external-downloader-args',
+  'postprocessor-args',
+  'ppa',
+  'use-postprocessor',
+  'ffmpeg-location',
+  'config-locations',
+  'plugin-dirs',
+  'js-runtimes',
+  'remote-components',
+  'netrc-cmd',
+  'alias',
+  'print-to-file',
+  'update-to',
+];
+
+/// La primera opción prohibida de [args], o null. yt-dlp acepta nombres
+/// abreviados, así que también se rechaza cualquier comienzo de ellos.
+String? blockedOption(List<String> args) => args.where((arg) {
+      if (arg == '--') return true;
+      if (!arg.startsWith('--')) return false;
+      final name = arg.substring(2).split('=').first;
+      return _blocked.any((blocked) => blocked.startsWith(name));
+    }).firstOrNull;
 
 /// Un tramo del video, en segundos.
 class Section {
@@ -175,6 +264,7 @@ List<String> extractUrls(String text) =>
         .toList();
 
 String defaultOutputDir() {
+  if (Platform.isAndroid) return Android.downloads;
   final home =
       Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'];
   return [home, 'Downloads', 'Vertiz'].join(Platform.pathSeparator);
@@ -187,7 +277,13 @@ List<String> buildArgs({
   String? ffmpegDir,
   Section? section,
   Set<Extra> extras = const {},
+  Tune tune = const Tune(),
 }) {
+  final expert = splitArgs(tune.expert);
+  final blocked = blockedOption(expert);
+  if (blocked != null) {
+    throw DownloadException('El modo experto no admite "$blocked".');
+  }
   final wanted = extras.where((extra) => extra.appliesTo(choice)).toSet();
   bool has(Extra extra) => wanted.contains(extra);
   final subtitles =
@@ -250,6 +346,14 @@ List<String> buildArgs({
       '--write-thumbnail',
       '--convert-thumbnails', 'jpg',
     ],
+    if (has(Extra.description)) '--write-description',
+    if (has(Extra.infoJson)) '--write-info-json',
+    if (has(Extra.simpleNames)) '--restrict-filenames',
+    if (has(Extra.liveStart)) '--live-from-start',
+    ...tune.network,
+    if (tune.rate.trim().isNotEmpty) ...['--limit-rate', tune.rate.trim()],
+    // Al final, para que lo escrito a mano mande sobre lo demás.
+    ...expert,
     // Todo lo que siga a "--" es un enlace, nunca una opción.
     '--',
     url,
@@ -308,8 +412,8 @@ class DownloadException implements Exception {
 
 class Downloader {
   Process? _process;
+  String? _androidId;
   bool _cancelled = false;
-
 
   /// Descarga [url] y devuelve la ruta del archivo, o null si se canceló.
   Future<String?> download(
@@ -319,9 +423,63 @@ class Downloader {
     void Function(double) onProgress, {
     Section? section,
     Set<Extra> extras = const {},
+    Tune tune = const Tune(),
     void Function(String)? onThumbnail,
   }) async {
     _cancelled = false;
+    String? path;
+    var error = '';
+    void onLine(String line) {
+      final progress = parseProgress(line);
+      if (progress != null) onProgress(progress);
+      path = parseFile(line) ?? path;
+      final thumbnail = parseThumbnail(line);
+      if (thumbnail != null) onThumbnail?.call(thumbnail);
+    }
+
+    void onError(String line) {
+      if (line.startsWith('ERROR:')) error = line.substring(6).trim();
+    }
+
+    List<String> args(String? ffmpegDir) => buildArgs(
+          url: url,
+          choice: choice,
+          outputDir: outputDir,
+          ffmpegDir: ffmpegDir,
+          section: section,
+          extras: extras,
+          tune: tune,
+        );
+
+    final int code;
+    if (Platform.isAndroid) {
+      Directory(outputDir).createSync(recursive: true);
+      final id = _androidId = Android.newId();
+      // El motor de Android ya sabe dónde está su FFmpeg.
+      final result = await Android.run(args(null), id: id, onLine: onLine);
+      _androidId = null;
+      const LineSplitter().convert(result.err).forEach(onError);
+      code = result.ok ? 0 : 1;
+    } else {
+      code = await _runDesktop(args, outputDir, onLine, onError);
+    }
+
+    if (_cancelled) return null;
+    final file = path;
+    if (code != 0 || file == null) {
+      throw DownloadException(
+          error.isEmpty ? 'No se pudo descargar (código $code).' : error);
+    }
+    return file;
+  }
+
+  /// En el computador yt-dlp y FFmpeg son programas aparte.
+  Future<int> _runDesktop(
+    List<String> Function(String? ffmpegDir) args,
+    String outputDir,
+    void Function(String) onLine,
+    void Function(String) onError,
+  ) async {
     if (!Platform.isWindows && !Platform.isMacOS) {
       throw DownloadException(
           'Las descargas todavía no funcionan en este sistema.');
@@ -336,14 +494,7 @@ class Downloader {
 
     final process = await Process.start(
       ytDlp,
-      buildArgs(
-        url: url,
-        choice: choice,
-        outputDir: outputDir,
-        ffmpegDir: File(ffmpeg).parent.path,
-        section: section,
-        extras: extras,
-      ),
+      args(File(ffmpeg).parent.path),
       // yt-dlp también necesita encontrar a Deno.
       environment: {
         'PATH': toolFolders().join(Platform.isWindows ? ';' : ':'),
@@ -352,60 +503,57 @@ class Downloader {
     _process = process;
     if (_cancelled) cancel();
 
-    String? path;
-    var error = '';
     Stream<String> lines(Stream<List<int>> stream) => stream
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter());
 
-    final out = lines(process.stdout).forEach((line) {
-      final progress = parseProgress(line);
-      if (progress != null) onProgress(progress);
-      path = parseFile(line) ?? path;
-      final thumbnail = parseThumbnail(line);
-      if (thumbnail != null) onThumbnail?.call(thumbnail);
-    });
-    final err = lines(process.stderr).forEach((line) {
-      if (line.startsWith('ERROR:')) error = line.substring(6).trim();
-    });
+    final out = lines(process.stdout).forEach(onLine);
+    final err = lines(process.stderr).forEach(onError);
     final code = await process.exitCode;
     await Future.wait([out, err]);
     _process = null;
-
-    if (_cancelled) return null;
-    if (code != 0 || path == null) {
-      throw DownloadException(
-          error.isEmpty ? 'No se pudo descargar (código $code).' : error);
-    }
-    return path;
+    return code;
   }
 
   /// Consulta los datos de [url] sin descargar nada.
-  Future<MediaInfo> probe(String url, {bool playlist = false}) async {
-    final ytDlp = findTool('yt-dlp');
-    if (ytDlp == null || (!Platform.isWindows && !Platform.isMacOS)) {
-      throw DownloadException('No se encontró yt-dlp.');
+  Future<MediaInfo> probe(String url,
+      {bool playlist = false, Tune tune = const Tune()}) async {
+    final args = [
+      ...tune.network,
+      '--ignore-config',
+      '--encoding', 'utf-8',
+      '--flat-playlist',
+      playlist ? '--yes-playlist' : '--no-playlist',
+      '-J',
+      '--',
+      url,
+    ];
+    final bool ok;
+    final String out, err;
+    if (Platform.isAndroid) {
+      (ok: ok, out: out, err: err) =
+          await Android.run(args, id: Android.newId());
+    } else {
+      final ytDlp = findTool('yt-dlp');
+      if (ytDlp == null || (!Platform.isWindows && !Platform.isMacOS)) {
+        throw DownloadException('No se encontró yt-dlp.');
+      }
+      final result = await Process.run(
+        ytDlp,
+        args,
+        environment: {
+          'PATH': toolFolders().join(Platform.isWindows ? ';' : ':'),
+        },
+        stdoutEncoding: const Utf8Codec(allowMalformed: true),
+        stderrEncoding: const Utf8Codec(allowMalformed: true),
+      );
+      ok = result.exitCode == 0;
+      out = '${result.stdout}';
+      err = '${result.stderr}';
     }
-    final result = await Process.run(
-      ytDlp,
-      [
-        '--ignore-config',
-        '--encoding', 'utf-8',
-        '--flat-playlist',
-        playlist ? '--yes-playlist' : '--no-playlist',
-        '-J',
-        '--',
-        url,
-      ],
-      environment: {
-        'PATH': toolFolders().join(Platform.isWindows ? ';' : ':'),
-      },
-      stdoutEncoding: const Utf8Codec(allowMalformed: true),
-      stderrEncoding: const Utf8Codec(allowMalformed: true),
-    );
-    if (result.exitCode != 0) {
+    if (!ok) {
       final error = const LineSplitter()
-          .convert('${result.stderr}')
+          .convert(err)
           .where((line) => line.startsWith('ERROR:'))
           .map((line) => line.substring(6).trim())
           .join(' ');
@@ -413,7 +561,7 @@ class Downloader {
           error.isEmpty ? 'No se pudo consultar el enlace.' : error);
     }
     try {
-      return parseInfo(jsonDecode('${result.stdout}') as Map<String, dynamic>);
+      return parseInfo(jsonDecode(out) as Map<String, dynamic>);
     } on FormatException {
       throw DownloadException('yt-dlp respondió algo que no se entiende.');
     }
@@ -421,6 +569,8 @@ class Downloader {
 
   void cancel() {
     _cancelled = true;
+    final id = _androidId;
+    if (id != null) Android.cancel(id);
     final process = _process;
     if (process == null) return;
     // También hay que terminar a ffmpeg y demás procesos hijos.
