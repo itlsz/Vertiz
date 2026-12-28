@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vertiz/app_state.dart';
 import 'package:vertiz/downloader.dart';
 import 'package:vertiz/main.dart';
@@ -11,7 +12,8 @@ class FakeDownloader extends Downloader {
 
   @override
   Future<String?> download(String url, Choice choice, String outputDir,
-      void Function(double) onProgress) {
+      void Function(double) onProgress,
+      {Section? section, void Function(String)? onThumbnail}) {
     final completer = Completer<String?>();
     pending.add(completer);
     return completer.future;
@@ -19,6 +21,10 @@ class FakeDownloader extends Downloader {
 
   @override
   void cancel() => pending.last.complete(null);
+
+  @override
+  Future<MediaInfo> probe(String url, {bool playlist = false}) async =>
+      const MediaInfo(title: 'Video de prueba', heights: {720: null});
 }
 
 void main() {
@@ -44,6 +50,8 @@ void main() {
     expect(parseProgress('VZP| 42.5%'), closeTo(0.425, 1e-9));
     expect(parseProgress('VZP|N/A'), isNull);
     expect(parseFile(r'VZF|C:\a\b c.mp4'), r'C:\a\b c.mp4');
+    expect(parseThumbnail('VZT|https://x.co/a.jpg'), 'https://x.co/a.jpg');
+    expect(parseThumbnail('VZT|NA'), isNull);
   });
 
   test('la cola descarga de uno en uno y guarda el historial', () async {
@@ -65,9 +73,65 @@ void main() {
     expect(state.queue[1].status, Status.cancelled);
   });
 
+  test('entiende los tiempos y arma el recorte', () {
+    expect(parseTime('1:02:03'), 3723);
+    expect(parseTime('2:05'), 125);
+    expect(parseTime('abc'), isNull);
+    final args = buildArgs(
+        url: 'https://x.co/a',
+        choice: Choice.mp3,
+        outputDir: 'd',
+        section: const Section(80, 125));
+    expect(args, contains('*80-125'));
+  });
+
+  test('lee calidades y listas de la respuesta de yt-dlp', () {
+    final video = parseInfo({
+      'title': 't',
+      'formats': [
+        {'vcodec': 'none', 'filesize': 10},
+        {'vcodec': 'avc1', 'acodec': 'none', 'height': 720, 'filesize': 100},
+      ],
+    });
+    expect(video.sizeFor(Choice.p720), 110);
+    expect(video.offers(Choice.p1080), isFalse);
+    expect(video.offers(Choice.p480), isFalse);
+    final short = parseInfo({
+      'formats': [
+        {'vcodec': 'avc1', 'height': 1920, 'width': 1080},
+      ],
+    });
+    expect(short.offers(Choice.p1080), isTrue);
+    expect(short.offers(Choice.p2160), isFalse);
+    final list = parseInfo({
+      'entries': [
+        {'url': 'https://x.co/1', 'title': 'uno'},
+        {'url': '--exec calc'},
+      ],
+    });
+    expect(list.entries.map((e) => e.title), ['uno']);
+  });
+
+  testWidgets('al pegar un enlace carga solo sus calidades', (tester) async {
+    await tester.pumpWidget(VertizApp(AppState(downloader: FakeDownloader())));
+    await tester.enterText(find.byType(TextField).first, 'https://x.co/a');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('Video de prueba'), findsOneWidget);
+    expect(find.text('720p'), findsOneWidget);
+    expect(find.text('1080p'), findsNothing);
+    expect(find.text('MP3'), findsNothing);
+    await tester.ensureVisible(find.text('AUDIO'));
+    await tester.tap(find.text('AUDIO'));
+    await tester.pumpAndSettle();
+    expect(find.text('MP3'), findsOneWidget);
+  });
+
   testWidgets('avisa si no hay un enlace', (tester) async {
     await tester.pumpWidget(VertizApp(AppState(downloader: FakeDownloader())));
-    await tester.tap(find.text('Bajar'));
+    await tester.ensureVisible(find.text('SACAR BOLETO'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SACAR BOLETO'));
     await tester.pump();
     expect(find.text('Pega un enlace que empiece por http.'), findsOneWidget);
   });

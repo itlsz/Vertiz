@@ -1,12 +1,17 @@
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_state.dart';
+import 'board.dart';
 import 'downloader.dart';
+import 'glyphs.dart';
+import 'ticket.dart';
 
 String fileName(String path) => path.split(Platform.pathSeparator).last;
+
+bool isAudioFile(String path) =>
+    path.endsWith('.mp3') || path.endsWith('.m4a');
 
 void showInFolder(String path) {
   if (Platform.isWindows) {
@@ -29,7 +34,11 @@ class PageFrame extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(title, style: Theme.of(context).textTheme.headlineSmall),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: FlapText(title, color: amber, size: 22),
+            ),
             const SizedBox(height: 16),
             Expanded(child: child),
           ],
@@ -37,177 +46,213 @@ class PageFrame extends StatelessWidget {
       );
 }
 
-class ChoicePicker extends StatelessWidget {
-  const ChoicePicker(this.state, {super.key});
+/// Caja negra del mostrador y de los andenes; su texto siempre es claro.
+class _Panel extends StatelessWidget {
+  const _Panel({this.title, required this.child});
 
-  final AppState state;
+  final String? title;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final choice in Choice.values)
-            ChoiceChip(
-              label: Text(choice.label),
-              selected: state.choice == choice,
-              onSelected: (_) => state.update(choice: choice),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Material(
+          color: night,
+          borderRadius: BorderRadius.circular(10),
+          child: DefaultTextStyle.merge(
+            style: const TextStyle(color: cream),
+            child: IconTheme(
+              data: const IconThemeData(color: cream, size: 20),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (title != null) ...[
+                      Text(title!,
+                          style: TextStyle(
+                              color: cream.withValues(alpha: 0.6),
+                              fontSize: 12)),
+                      const SizedBox(height: 8),
+                    ],
+                    child,
+                  ],
+                ),
+              ),
             ),
-        ],
+          ),
+        ),
       );
 }
 
-class DownloadPage extends StatefulWidget {
-  const DownloadPage(this.state, {super.key, required this.onAdded});
+/// La cola, como los andenes de una estación.
+class QueuePage extends StatelessWidget {
+  const QueuePage(this.state, {super.key});
 
   final AppState state;
-  final VoidCallback onAdded;
 
-  @override
-  State<DownloadPage> createState() => _DownloadPageState();
-}
+  String _status(Item item) => switch (item.status) {
+        Status.waiting => 'Espera',
+        Status.running => item.progress == null
+            ? 'Listando'
+            : '${(item.progress! * 100).round()} %',
+        Status.done => 'Llegó',
+        Status.failed => 'Falló',
+        Status.cancelled => 'Cancelada',
+      };
 
-class _DownloadPageState extends State<DownloadPage> {
-  final _links = TextEditingController();
-  String? _error;
+  Color _color(Item item) => switch (item.status) {
+        Status.running => amber,
+        Status.done => const Color(0xFF7DDC7D),
+        Status.failed => const Color(0xFFFF6B5A),
+        _ => cream,
+      };
 
-  @override
-  void dispose() {
-    _links.dispose();
-    super.dispose();
-  }
-
-  Future<void> _paste() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text;
-    if (text == null || !mounted) return;
-    _links.text =
-        _links.text.isEmpty ? text : '${_links.text.trimRight()}\n$text';
-  }
-
-  void _add() {
-    if (widget.state.add(_links.text) == 0) {
-      setState(() => _error = 'Pega un enlace que empiece por http.');
-      return;
-    }
-    _links.clear();
-    widget.onAdded();
-  }
+  Widget _platform(int number, Item item) => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                FlapText(item.status == Status.failed ? '!' : '$number',
+                    color: amber, size: 15, cells: 2),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.path == null ? item.url : fileName(item.path!),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        item.error ?? item.choice.label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            color: cream.withValues(alpha: 0.6), fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(_status(item).toUpperCase(),
+                    style: TextStyle(
+                        color: _color(item), fontWeight: FontWeight.bold)),
+                if (item.status == Status.failed ||
+                    item.status == Status.cancelled)
+                  IconButton(
+                    tooltip: 'Reintentar',
+                    color: cream,
+                    icon: const Glyph(Mark.retry),
+                    onPressed: () => state.retry(item),
+                  ),
+                IconButton(
+                  tooltip: item.status == Status.running
+                      ? 'Cancelar'
+                      : 'Quitar de la lista',
+                  color: cream,
+                  icon: const Glyph(Mark.close),
+                  onPressed: () => state.remove(item),
+                ),
+              ],
+            ),
+            if (item.status == Status.running)
+              LinearProgressIndicator(value: item.progress, color: amber),
+          ],
+        ),
+      );
 
   @override
   Widget build(BuildContext context) => PageFrame(
-        title: 'Descargar',
+        title: 'Cola',
         child: ListView(
           children: [
-            TextField(
-              controller: _links,
-              minLines: 3,
-              maxLines: 8,
-              onChanged: (_) {
-                if (_error != null) setState(() => _error = null);
-              },
-              decoration: InputDecoration(
-                hintText: 'Pega uno o varios enlaces',
-                errorText: _error,
-                border: const OutlineInputBorder(),
+            _Panel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [Text('ANDÉN'), Text('ESTADO')],
+                  ),
+                  if (state.queue.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 16),
+                      child: Text('No hay descargas en la cola.'),
+                    ),
+                  for (final (i, item) in state.queue.indexed)
+                    _platform(i + 1, item),
+                ],
               ),
-            ),
-            const SizedBox(height: 16),
-            ChoicePicker(widget.state),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                OutlinedButton.icon(
-                  onPressed: _paste,
-                  icon: const Icon(Icons.content_paste),
-                  label: const Text('Pegar'),
-                ),
-                const SizedBox(width: 12),
-                FilledButton.icon(
-                  onPressed: _add,
-                  icon: const Icon(Icons.download),
-                  label: const Text('Bajar'),
-                ),
-              ],
             ),
           ],
         ),
       );
 }
 
-class QueuePage extends StatelessWidget {
-  const QueuePage(this.state, {super.key});
-
-  final AppState state;
-
-  String _detail(Item item) => switch (item.status) {
-        Status.waiting => 'En cola',
-        Status.running => item.progress == null
-            ? 'Preparando…'
-            : '${(item.progress! * 100).round()} %',
-        Status.done => 'Listo',
-        Status.failed => item.error ?? 'Falló',
-        Status.cancelled => 'Cancelada',
-      };
-
-  @override
-  Widget build(BuildContext context) => PageFrame(
-        title: 'Cola',
-        child: state.queue.isEmpty
-            ? const Text('No hay descargas en la cola.')
-            : ListView(
-                children: [
-                  for (final item in state.queue)
-                    ListTile(
-                      title: Text(
-                        item.path == null ? item.url : fileName(item.path!),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('${item.choice.label} · ${_detail(item)}'),
-                          if (item.status == Status.running)
-                            LinearProgressIndicator(value: item.progress),
-                        ],
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (item.status == Status.failed ||
-                              item.status == Status.cancelled)
-                            IconButton(
-                              tooltip: 'Reintentar',
-                              icon: const Icon(Icons.refresh),
-                              onPressed: () => state.retry(item),
-                            ),
-                          IconButton(
-                            tooltip: item.status == Status.running
-                                ? 'Cancelar'
-                                : 'Quitar de la lista',
-                            icon: const Icon(Icons.close),
-                            onPressed: () => state.remove(item),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-      );
-}
-
+/// El historial, como un muro de boletos con su miniatura.
 class HistoryPage extends StatelessWidget {
   const HistoryPage(this.state, {super.key});
 
   final AppState state;
+
+  Widget _picture(String path) {
+    final audio = isAudioFile(path);
+    final placeholder = ColoredBox(
+      color: tile,
+      child: Center(
+        child: Glyph(audio ? Mark.audio : Mark.video,
+            size: 36, color: audio ? sky : amber),
+      ),
+    );
+    final url = state.thumbnails[path];
+    return url == null
+        ? placeholder
+        : Image.network(url,
+            fit: BoxFit.cover, errorBuilder: (_, _, _) => placeholder);
+  }
+
+  Widget _ticket(String path) {
+    final exists = File(path).existsSync();
+    return Tooltip(
+      message: '${fileName(path)}\nMostrar en la carpeta',
+      child: Material(
+        color: ivory,
+        borderRadius: BorderRadius.circular(10),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => showInFolder(path),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _picture(path)),
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(
+                  exists ? fileName(path) : 'Ya no está · ${fileName(path)}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      color: night, fontSize: 12, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => PageFrame(
         title: 'Historial',
         child: state.history.isEmpty
             ? const Text('Aquí aparecerá lo que descargues.')
-            : ListView(
+            : Column(
                 children: [
                   Align(
                     alignment: Alignment.centerRight,
@@ -216,26 +261,25 @@ class HistoryPage extends StatelessWidget {
                       child: const Text('Vaciar la lista (no borra archivos)'),
                     ),
                   ),
-                  for (final path in state.history)
-                    ListTile(
-                      leading: Icon(
-                          path.endsWith('.mp3') || path.endsWith('.m4a')
-                              ? Icons.music_note
-                              : Icons.movie),
-                      title: Text(fileName(path)),
-                      subtitle:
-                          File(path).existsSync() ? null : const Text('Ya no está'),
-                      trailing: IconButton(
-                        tooltip: 'Mostrar en la carpeta',
-                        icon: const Icon(Icons.folder_open),
-                        onPressed: () => showInFolder(path),
+                  Expanded(
+                    child: GridView.builder(
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 200,
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                        childAspectRatio: 1.15,
                       ),
+                      itemCount: state.history.length,
+                      itemBuilder: (context, i) => _ticket(state.history[i]),
                     ),
+                  ),
                 ],
               ),
       );
 }
 
+/// Los ajustes, como el mostrador de la estación.
 class SettingsPage extends StatefulWidget {
   const SettingsPage(this.state, {super.key});
 
@@ -249,6 +293,19 @@ class _SettingsPageState extends State<SettingsPage> {
   late final _folder = TextEditingController(text: widget.state.outputDir);
   String? _message;
   bool _updating = false;
+
+  /// De menor a mayor, para la perilla.
+  static const _qualities = [
+    Choice.p144,
+    Choice.p240,
+    Choice.p360,
+    Choice.p480,
+    Choice.p720,
+    Choice.p1080,
+    Choice.p1440,
+    Choice.p2160,
+    Choice.best,
+  ];
 
   @override
   void dispose() {
@@ -280,40 +337,127 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
-  @override
-  Widget build(BuildContext context) => PageFrame(
-        title: 'Ajustes',
-        child: ListView(
+  Widget _quality() {
+    final state = widget.state;
+    if (state.choice.isAudio) {
+      return _Panel(
+        title: 'FORMATO DE SIEMPRE',
+        child: Row(
           children: [
-            TextField(
-              controller: _folder,
-              onChanged: (value) => widget.state.update(outputDir: value),
-              decoration: const InputDecoration(
-                labelText: 'Carpeta de descargas',
-                border: OutlineInputBorder(),
+            for (final choice in [Choice.mp3, Choice.m4a])
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(choice.label),
+                  selected: state.choice == choice,
+                  showCheckmark: false,
+                  selectedColor: amber,
+                  backgroundColor: tile,
+                  labelStyle: TextStyle(
+                      color: state.choice == choice ? night : cream),
+                  onSelected: (_) => state.update(choice: choice),
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            const Text('Calidad por defecto'),
-            const SizedBox(height: 8),
-            ChoicePicker(widget.state),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Tema oscuro'),
-              value: widget.state.dark,
-              onChanged: (value) => widget.state.update(dark: value),
-            ),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                onPressed: _updating ? null : _updateEngine,
-                icon: const Icon(Icons.system_update_alt),
-                label: const Text('Actualizar yt-dlp'),
-              ),
-            ),
-            if (_message != null) Text(_message!),
           ],
         ),
       );
+    }
+    return _Panel(
+      title: 'CALIDAD DE SIEMPRE',
+      child: Column(
+        children: [
+          Text(
+            state.choice == Choice.best ? 'Mejor' : state.choice.label,
+            style: const TextStyle(
+                color: amber, fontSize: 30, fontWeight: FontWeight.bold),
+          ),
+          Slider(
+            value: _qualities.indexOf(state.choice).toDouble(),
+            max: _qualities.length - 1,
+            divisions: _qualities.length - 1,
+            activeColor: amber,
+            inactiveColor: tile,
+            thumbColor: ivory,
+            onChanged: (value) =>
+                state.update(choice: _qualities[value.round()]),
+          ),
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [Text('144p'), Text('Mejor')],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _switch(String label, bool value, ValueChanged<bool> onChanged) =>
+      _Panel(
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+            Switch(
+              value: value,
+              activeThumbColor: night,
+              activeTrackColor: amber,
+              onChanged: onChanged,
+            ),
+          ],
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    return PageFrame(
+      title: 'Ajustes',
+      child: ListView(
+        children: [
+          _quality(),
+          Row(
+            children: [
+              Expanded(
+                child: _switch(
+                  'VIDEO',
+                  !state.choice.isAudio,
+                  (video) => state.update(
+                      choice: video ? Choice.p1080 : Choice.mp3),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _switch(
+                    'OSCURO', state.dark, (dark) => state.update(dark: dark)),
+              ),
+            ],
+          ),
+          _Panel(
+            title: 'GUARDAR EN',
+            child: TextField(
+              controller: _folder,
+              onChanged: (value) => state.update(outputDir: value),
+              style: const TextStyle(color: cream),
+              cursorColor: amber,
+              decoration: const InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+              ),
+            ),
+          ),
+          Perforated(
+            child: TextButton.icon(
+              onPressed: _updating ? null : _updateEngine,
+              icon: const Glyph(Mark.retry),
+              label: const Text('Actualizar yt-dlp'),
+            ),
+          ),
+          if (_message != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_message!),
+            ),
+        ],
+      ),
+    );
+  }
 }

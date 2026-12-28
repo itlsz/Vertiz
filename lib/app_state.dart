@@ -8,14 +8,16 @@ import 'downloader.dart';
 enum Status { waiting, running, done, failed, cancelled }
 
 class Item {
-  Item(this.url, this.choice);
+  Item(this.url, this.choice, [this.section]);
 
   final String url;
   final Choice choice;
+  final Section? section;
   Status status = Status.waiting;
   double? progress;
   String? path;
   String? error;
+  String? thumbnail;
 }
 
 /// Cola, historial y ajustes. Avisa a las pantallas cuando algo cambia.
@@ -32,6 +34,9 @@ class AppState extends ChangeNotifier {
 
   final queue = <Item>[];
   final history = <String>[];
+
+  /// Miniatura de cada archivo del historial.
+  final thumbnails = <String, String>{};
   String outputDir = defaultOutputDir();
   Choice choice = Choice.p1080;
   bool dark = true;
@@ -47,9 +52,9 @@ class AppState extends ChangeNotifier {
   }
 
   /// Pone en la cola los enlaces de [text] y devuelve cuántos encontró.
-  int add(String text) {
+  int add(String text, {Section? section}) {
     final urls = extractUrls(text);
-    queue.addAll(urls.map((url) => Item(url, choice)));
+    queue.addAll(urls.map((url) => Item(url, choice, section)));
     notifyListeners();
     _work();
     return urls.length;
@@ -70,13 +75,17 @@ class AppState extends ChangeNotifier {
             .download(item.url, item.choice, outputDir, (value) {
           item.progress = value;
           notifyListeners();
-        });
+        },
+            section: item.section,
+            onThumbnail: (url) => item.thumbnail = url);
         item.path = path;
         item.status = path == null ? Status.cancelled : Status.done;
         if (path != null) {
           history
             ..remove(path)
             ..insert(0, path);
+          final thumbnail = item.thumbnail;
+          if (thumbnail != null) thumbnails[path] = thumbnail;
           _save();
         }
       } on DownloadException catch (e) {
@@ -112,6 +121,7 @@ class AppState extends ChangeNotifier {
 
   void clearHistory() {
     history.clear();
+    thumbnails.clear();
     _save();
     notifyListeners();
   }
@@ -131,9 +141,11 @@ class AppState extends ChangeNotifier {
     try {
       final data = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
       history.addAll((data['history'] as List).cast<String>());
+      thumbnails.addAll(
+          (data['thumbnails'] as Map?)?.cast<String, String>() ?? const {});
       outputDir = data['outputDir'] as String;
       choice = Choice.values.byName(data['choice'] as String);
-      dark = data['dark'] as bool;
+      dark = data['board'] as bool? ?? true;
     } catch (e) {
       // Un archivo dañado no debe impedir que la app abra.
       debugPrint('No se pudieron leer los datos: $e');
@@ -147,9 +159,10 @@ class AppState extends ChangeNotifier {
       file.parent.createSync(recursive: true);
       file.writeAsStringSync(jsonEncode({
         'history': history,
+        'thumbnails': thumbnails,
         'outputDir': outputDir,
         'choice': choice.name,
-        'dark': dark,
+        'board': dark,
       }));
     } on IOException catch (e) {
       debugPrint('No se pudieron guardar los datos: $e');

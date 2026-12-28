@@ -38,6 +38,13 @@ flutter test
 flutter build windows
 ```
 
+## Funciones
+
+- Varios enlaces en cola, historial y ajustes.
+- Vista previa con miniatura, calidades disponibles y peso aproximado.
+- Listas de reproducción, eligiendo qué videos bajar.
+- Recorte de un tramo.
+
 ## Uso responsable
 
 Descarga solo contenido tuyo o que tengas permiso de guardar, y respeta las condiciones de cada sitio.
