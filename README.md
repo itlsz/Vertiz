@@ -1,51 +1,28 @@
-<p><picture><source media="(max-width: 600px)" srcset="docs/n4-mosaico-m.svg"><img src="docs/n4-mosaico.svg" width="100%" alt="Vertiz: video y audio en tu equipo; hasta 4K, MP3 y FLAC, sin anuncios, TikTok sin marca"></picture></p>
-<p align="center"><sub>Windows · Android · macOS<br>Android y macOS en pruebas · versión 0.1</sub></p>
-<a href="#instalar"><picture><source media="(max-width: 600px)" srcset="docs/n4-instalar-m.svg"><img src="docs/n4-instalar.svg" width="100%" alt="Instalar Vertiz"></picture></a>
-<p><img src="docs/ventana.png" width="100%" alt="La ventana de Vertiz"></p>
-<h2>De dónde puedes descargar</h2>
-<table>
-<tr><th>Sitio</th><th>Qué puedes bajar</th></tr>
-<tr><td><b>YouTube</b></td><td>Video de 144p a 4K o solo audio; listas y recortes</td></tr>
-<tr><td><b>TikTok</b></td><td>Video sin marca de agua o solo audio</td></tr>
-<tr><td><b>Instagram</b></td><td>Reels y publicaciones con video</td></tr>
-<tr><td><b>Facebook</b></td><td>Videos y reels</td></tr>
-<tr><td><b>X (Twitter)</b></td><td>Publicaciones con video</td></tr>
-<tr><td><b>Reddit</b></td><td>Publicaciones con video</td></tr>
-<tr><td><b>Dailymotion</b></td><td>Video o solo audio</td></tr>
-<tr><td><b>SoundCloud</b></td><td>Audio con carátula y datos</td></tr>
-</table>
-<p><b>También:</b> Pinterest · LinkedIn · Tumblr</p>
-<p><b>Directos y clips:</b> Twitch · Kick · Rumble · Streamable</p>
-<p><b>Plataformas de video:</b> Vimeo · Dailymotion · Bilibili · TED · Internet Archive</p>
-<p><b>Música y audio:</b> YouTube Music · SoundCloud · Bandcamp · Mixcloud</p>
-<p>Y más de mil sitios que reconoce <a href="https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md">yt-dlp: lista completa</a>.</p>
-<p><sub>Probados con Vertiz: YouTube y TikTok. Algunos contenidos piden tu sesión (cajón Red). No se descarga lo protegido contra copia, como Netflix, Disney+ o Spotify.</sub></p>
-<a id="instalar"></a>
-<details><summary><b>Instalar</b></summary>
-<p><b>Windows</b></p>
-<pre><code>winget install yt-dlp.yt-dlp
-git clone https://github.com/itlsz/Vertiz.git
+<p><picture><source media="(max-width: 600px)" srcset="docs/n4-mosaico-m.svg"><img src="docs/n4-mosaico.svg" width="100%" alt="Vertiz: video y audio en tu equipo; hasta 4K, MP3 y FLAC, sin anuncios, TikTok sin marca de agua"></picture></p>
+<p align="center"><a href="https://github.com/itlsz/Vertiz/releases/latest/download/Vertiz-windows.zip"><img src="docs/n4-windows.svg" width="32%" alt="Descargar para Windows"></a>
+<a href="https://github.com/itlsz/Vertiz/releases/latest/download/Vertiz-android.apk"><img src="docs/n4-android.svg" width="32%" alt="Descargar para Android"></a>
+<a href="https://github.com/itlsz/Vertiz/releases/latest/download/Vertiz-mac.zip"><img src="docs/n4-mac.svg" width="32%" alt="Descargar para macOS"></a></p>
+<p align="center"><sub>Versión 0.1.0 · Android y macOS en pruebas · <a href="https://github.com/itlsz/Vertiz/releases">todas las versiones</a></sub></p>
+<p><img src="docs/ventana.png" width="100%" alt="La ventana de Vertiz en Windows"></p>
+<p><picture><source media="(max-width: 600px)" srcset="docs/n4-t-sitios-m.svg"><img src="docs/n4-t-sitios.svg" width="100%" alt="De dónde descargas"></picture></p>
+<p><picture><source media="(max-width: 600px)" srcset="docs/n4-sitios-m.svg"><img src="docs/n4-sitios.svg" width="100%" alt="YouTube Video hasta 4K listas y recortes. TikTok Sin marca de agua. Instagram Reels y publicaciones. Facebook Videos y reels. X / Twitter Publicaciones con video. Reddit Publicaciones con video. SoundCloud Audio con carátula. Y más Twitch, Vimeo, Dailymotion..."></picture></p>
+<p><sub>Más de mil sitios gracias a yt-dlp (<a href="https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md">lista completa</a>). Probados con Vertiz: YouTube y TikTok. No se descarga lo protegido contra copia, como Netflix o Spotify.</sub></p>
+<p><picture><source media="(max-width: 600px)" srcset="docs/n4-t-instalar-m.svg"><img src="docs/n4-t-instalar.svg" width="100%" alt="Instalar"></picture></p>
+<p><picture><source media="(max-width: 600px)" srcset="docs/n4-inst-windows-m.svg"><img src="docs/n4-inst-windows.svg" width="100%" alt="Windows · 1 Baja el zip y descomprímelo. 2 Instala el motor con la línea de abajo. 3 Abre vertiz.exe y pega tu enlace"></picture></p>
+<pre><code>winget install yt-dlp.yt-dlp</code></pre>
+<p><picture><source media="(max-width: 600px)" srcset="docs/n4-inst-android-m.svg"><img src="docs/n4-inst-android.svg" width="100%" alt="Android · 1 Baja el APK en tu teléfono. 2 Permite instalar apps desconocidas. 3 Comparte un enlace con Vertiz"></picture></p>
+<p><sub>El motor va dentro de la app. Para teléfonos de 64 bits. La primera vez tarda más.</sub></p>
+<p><picture><source media="(max-width: 600px)" srcset="docs/n4-inst-mac-m.svg"><img src="docs/n4-inst-mac.svg" width="100%" alt="macOS · 1 Baja el zip y abre la app. 2 Instala el motor con la línea de abajo. 3 Si macOS la frena: Privacidad y seguridad"></picture></p>
+<pre><code>brew install yt-dlp ffmpeg deno</code></pre>
+<p><picture><source media="(max-width: 600px)" srcset="docs/n4-t-hace-m.svg"><img src="docs/n4-t-hace.svg" width="100%" alt="Todo lo que hace"></picture></p>
+<p><picture><source media="(max-width: 600px)" srcset="docs/n4-hace-m.svg"><img src="docs/n4-hace.svg" width="100%" alt="Video 144p a 4K MP4 o MKV. Audio MP3, M4A, FLAC Opus y WAV. Subtítulos Español e inglés. Extras Carátula y capítulos. Listas Marcas cuáles bajar. Recorte Solo el tramo que quieres. Red Proxy, velocidad y tu sesión. Experto Otras opciones de yt-dlp. Historial Cola y tema claro u oscuro"></picture></p>
+<p><picture><source media="(max-width: 600px)" srcset="docs/n4-t-privado-m.svg"><img src="docs/n4-t-privado.svg" width="100%" alt="Tu privacidad"></picture></p>
+<p><picture><source media="(max-width: 600px)" srcset="docs/n4-privado-m.svg"><img src="docs/n4-privado.svg" width="100%" alt="Sin cuentas No te registras. Sin anuncios Ni estadísticas. En tu equipo Ahí queda el historial"></picture></p>
+<p><picture><source media="(max-width: 600px)" srcset="docs/n4-t-codigo-m.svg"><img src="docs/n4-t-codigo.svg" width="100%" alt="El código"></picture></p>
+<p>Hecho con <a href="https://flutter.dev">Flutter</a>. Para compilarlo:</p>
+<pre><code>git clone https://github.com/itlsz/Vertiz.git
 cd Vertiz
 flutter build windows</code></pre>
-<p><b>Android</b> (en pruebas): el motor va dentro de la app.</p>
-<p>Baja <code>Vertiz-android</code> desde <a href="https://github.com/itlsz/Vertiz/actions/workflows/android.yml">Actions</a> o compílalo:</p>
-<pre><code>flutter build apk --release --split-per-abi</code></pre>
-<p><b>macOS</b> (en pruebas): baja <code>Vertiz-mac</code> desde <a href="https://github.com/itlsz/Vertiz/actions/workflows/macos.yml">Actions</a> (pide iniciar sesión en GitHub) e instala el motor:</p>
-<pre><code>brew install yt-dlp ffmpeg deno</code></pre>
-</details>
-<details><summary><b>Todo lo que hace</b></summary>
-<ul>
-<li><b>Video</b> de 144p a 4K, en MP4 o MKV</li>
-<li><b>Audio</b> en MP3, M4A, FLAC, Opus o WAV</li>
-<li><b>Subtítulos</b> en español e inglés</li>
-<li><b>Carátula, capítulos</b> y sin patrocinios</li>
-<li><b>Listas y recortes</b> por tiempo</li>
-<li><b>Red</b>: proxy, velocidad y tu sesión del navegador</li>
-<li><b>Modo experto</b> para escribir otras opciones de yt-dlp</li>
-</ul>
-</details>
-<details><summary><b>Privacidad</b></summary>
-<p>Sin cuentas, sin anuncios y sin estadísticas. El historial se queda en tu equipo.</p>
-</details>
+<p>¿Un fallo o una idea? <a href="https://github.com/itlsz/Vertiz/issues">Abre un aviso</a>.</p>
 <p>Descarga solo lo que tengas derecho a guardar.</p>
-<p align="center">Creado por <a href="https://github.com/itlsz">iTLSZ</a> · <a href="LICENSE">licencia MIT</a><br><sub>No afiliado a YouTube ni a otros sitios.</sub></p>
+<p align="center">Creado por <a href="https://github.com/itlsz">iTLSZ</a> · <a href="LICENSE">licencia MIT</a> · <a href="android/LICENCIA.md">Android: GPL-3.0</a><br><sub>No afiliado a YouTube ni a otros sitios.</sub></p>
