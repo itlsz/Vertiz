@@ -8,6 +8,7 @@ import 'android.dart';
 import 'app_state.dart';
 import 'downloader.dart';
 import 'glyphs.dart';
+import 'session_picker.dart';
 import 'sources.dart';
 import 'ticket.dart';
 import 'board.dart';
@@ -33,6 +34,9 @@ class _DownloadPageState extends State<DownloadPage> {
   Timer? _timer;
   int _request = 0;
   String? _error;
+
+  /// Si el fallo de la vista previa se arregla con la cuenta.
+  bool _needsSession = false;
 
   /// Si lo marcado lo pidió el enlace y no la persona.
   bool _adapted = false;
@@ -73,6 +77,7 @@ class _DownloadPageState extends State<DownloadPage> {
     setState(() {
       _info = null;
       _error = null;
+      _needsSession = false;
       _loading = false;
     });
     final urls = extractUrls(_links.text);
@@ -106,21 +111,25 @@ class _DownloadPageState extends State<DownloadPage> {
     final request = ++_request;
     final urls = extractUrls(_links.text);
     if (urls.length != 1) {
-      setState(() => _error = 'Para ver los datos, deja un solo enlace.');
+      setState(() => _error = 'Para ver los detalles, deja un solo enlace.');
       return;
     }
     setState(() {
       _loading = true;
       _info = null;
       _error = null;
+      _needsSession = false;
     });
     MediaInfo? info;
     String? error;
+    var needsSession = false;
     try {
       info = await widget.state.downloader
-          .probe(urls.single, playlist: _playlist, tune: widget.state.tune);
+          .probe(urls.single,
+              playlist: _playlist, tune: widget.state.tuneFor(urls.single));
     } on DownloadException catch (e) {
       error = e.message;
+      needsSession = e.needsSession;
     } on PlatformException catch (e) {
       error = e.message ?? e.code;
     } on IOException catch (e) {
@@ -132,6 +141,7 @@ class _DownloadPageState extends State<DownloadPage> {
       _loading = false;
       _info = info;
       _error = error;
+      _needsSession = needsSession;
       _selected
         ..clear()
         ..addAll(info?.entries.map((entry) => entry.url) ?? const []);
@@ -155,7 +165,7 @@ class _DownloadPageState extends State<DownloadPage> {
     if (start == null ||
         (_to.text.trim().isNotEmpty && (end == null || end <= start))) {
       throw const FormatException(
-          'Revisa el recorte. Usa por ejemplo 1:20 y 2:05.');
+          'Revisa el recorte. Escríbelo así: 1:20 y 2:05.');
     }
     return Section(start, end);
   }
@@ -354,6 +364,15 @@ class _DownloadPageState extends State<DownloadPage> {
               ],
             ),
           ),
+      if (_needsSession)
+        SessionHelp(
+          extractUrls(_links.text).single,
+          onPick: ({cookies = '', cookieFile = ''}) {
+            widget.state.useSession(extractUrls(_links.text).single,
+                cookies: cookies, cookieFile: cookieFile);
+            _preview();
+          },
+        ),
       const SizedBox(height: 12),
       Drawers(
         state: widget.state,
@@ -410,7 +429,7 @@ class _DownloadPageState extends State<DownloadPage> {
         if (_loading)
           const Padding(
             padding: EdgeInsets.only(top: 8),
-            child: Text('Escaneando el boleto…'),
+            child: Text('Leyendo el enlace…'),
           ),
         const SizedBox(height: 16),
         LayoutBuilder(
@@ -483,7 +502,7 @@ class _DownloadPageState extends State<DownloadPage> {
               fit: StackFit.expand,
               children: [
                 if (info == null)
-                  blank(Text('Aquí verás tu video',
+                  blank(Text('Aquí aparecerá tu video',
                       style: TextStyle(color: cream)))
                 else if (thumbnail == null)
                   blank(icon)

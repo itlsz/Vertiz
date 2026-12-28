@@ -80,6 +80,13 @@ abstract final class Android {
   static Future<void> open(String path) =>
       _channel.invokeMethod('open', {'path': path});
 
+  /// Abre Instagram para entrar con la cuenta. Devuelve el archivo con la
+  /// sesión, o null si se cerró sin entrar.
+  static Future<String?> signIn() => _channel.invokeMethod('signIn');
+
+  /// Borra del teléfono la sesión de Instagram.
+  static Future<void> signOut() => _channel.invokeMethod('signOut');
+
   /// Abre una página en el navegador.
   static Future<void> browse(String url) =>
       _channel.invokeMethod('browse', {'url': url});

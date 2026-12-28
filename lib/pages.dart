@@ -11,7 +11,6 @@ import 'downloader.dart';
 import 'engine.dart';
 import 'glyphs.dart';
 import 'session_picker.dart';
-import 'sources.dart';
 import 'ticket.dart';
 import 'update.dart';
 
@@ -103,9 +102,9 @@ class QueuePage extends StatelessWidget {
   String _status(Item item) => switch (item.status) {
         Status.waiting => 'Espera',
         Status.running => item.progress == null
-            ? 'Listando'
+            ? 'Preparando'
             : '${(item.progress! * 100).round()} %',
-        Status.done => 'Llegó',
+        Status.done => 'Lista',
         Status.failed => 'Falló',
         Status.cancelled => 'Cancelada',
       };
@@ -170,29 +169,14 @@ class QueuePage extends StatelessWidget {
                 ),
               ],
             ),
-            if (item.needsSession &&
-                item.status == Status.failed &&
-                !Platform.isAndroid)
+            if (item.needsSession && item.status == Status.failed)
               Padding(
                 padding: const EdgeInsets.only(top: 8, left: 40),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SessionPicker(
-                      onPick: ({cookies = '', cookieFile = ''}) =>
-                          state.retryWithSession(item,
-                              cookies: cookies, cookieFile: cookieFile),
-                    ),
-                    Text(
-                      isInstagram(item.url)
-                          ? 'Al elegir se reintenta. Tu sesión se lee en este '
-                              'equipo y solo se usa con Instagram.'
-                          : 'Al elegir se reintenta y queda en el cajón Red.',
-                      style: TextStyle(
-                          color: cream.withValues(alpha: 0.6), fontSize: 12),
-                    ),
-                  ],
-                ),
+                child: SessionHelp(item.url,
+                    onPick: ({cookies = '', cookieFile = ''}) => state
+                      ..useSession(item.url,
+                          cookies: cookies, cookieFile: cookieFile)
+                      ..retry(item)),
               ),
             if (item.status == Status.running)
               LinearProgressIndicator(value: item.progress, color: amber),
@@ -212,7 +196,7 @@ class QueuePage extends StatelessWidget {
                   if (state.queue.isEmpty)
                     const Padding(
                       padding: EdgeInsets.only(top: 16),
-                      child: Text('No hay descargas en la cola.'),
+                      child: Text('Tus descargas aparecerán aquí.'),
                     ),
                   for (final (i, item) in state.queue.indexed)
                     _platform(i + 1, item),
@@ -264,7 +248,7 @@ class HistoryPage extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.all(8),
                 child: Text(
-                  exists ? fileName(path) : 'Ya no está · ${fileName(path)}',
+                  exists ? fileName(path) : 'Archivo no encontrado · ${fileName(path)}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -322,10 +306,9 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   String? _message;
-  bool _updating = false;
 
   static const _badFolder =
-      'No se puede guardar en esa carpeta. Elige otra, por ejemplo en Descargas.';
+      'Vertiz no puede guardar en esa carpeta. Elige otra, por ejemplo Descargas.';
 
   /// De menor a mayor, para la perilla.
   static const _qualities = [
@@ -341,16 +324,9 @@ class _SettingsPageState extends State<SettingsPage> {
   ];
 
   Future<void> _updateEngine() async {
-    setState(() {
-      _updating = true;
-      _message = 'Buscando y actualizando…';
-    });
+    setState(() => _message = 'Buscando actualizaciones…');
     final message = await widget.state.updateEngine();
-    if (!mounted) return;
-    setState(() {
-      _updating = false;
-      _message = message;
-    });
+    if (mounted) setState(() => _message = message);
   }
 
   Future<void> _pickFolder() async {
@@ -405,7 +381,7 @@ class _SettingsPageState extends State<SettingsPage> {
       title: 'VERTIZ',
       child: _row(
         'Versión $appVersion',
-        news: latest == null ? null : 'Hay una nueva: $latest',
+        news: latest == null ? null : 'Nueva versión disponible: $latest',
         action: latest == null ? null : 'Actualizar',
         onTap: openReleases,
       ),
@@ -418,9 +394,9 @@ class _SettingsPageState extends State<SettingsPage> {
       title: 'MOTOR',
       child: _row(
         enginePrograms.join(', '),
-        news: updates.isEmpty ? null : 'Hay nuevo: ${updates.join(', ')}',
+        news: updates.isEmpty ? null : 'Actualización disponible: ${updates.join(', ')}',
         action: updates.isEmpty ? 'Buscar' : 'Actualizar',
-        onTap: _updating ? null : _updateEngine,
+        onTap: widget.state.updating ? null : _updateEngine,
       ),
     );
   }
@@ -478,6 +454,28 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  Widget _instagram() {
+    final state = widget.state;
+    return _Panel(
+      title: 'INSTAGRAM',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(state.instagram.hasSession
+              ? 'Sesión activa'
+              : Platform.isAndroid
+                  ? 'Entra con tu cuenta para descargar videos de historias y '
+                      'de cuentas privadas que sigues.'
+                  : 'Elige dónde tienes abierta tu cuenta para descargar '
+                      'historias y contenido de cuentas privadas que sigues.'),
+          const SizedBox(height: 8),
+          SessionPicker(
+              tune: state.instagram, none: true, onPick: state.useInstagram),
+        ],
+      ),
+    );
+  }
+
   Widget _switch(String label, bool value, ValueChanged<bool> onChanged) =>
       _Panel(
         child: Row(
@@ -504,26 +502,15 @@ class _SettingsPageState extends State<SettingsPage> {
           _version(),
           _quality(),
           _format(),
-          Row(
-            children: [
-              Expanded(
-                child: _switch(
-                  'VIDEO',
-                  !state.usual.isAudio,
-                  (video) => state.choose(video ? state.video : state.audio),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _switch(
-                    'OSCURO', state.dark, (dark) => state.update(dark: dark)),
-              ),
-            ],
-          ),
+          _switch('EMPEZAR EN VIDEO', !state.usual.isAudio,
+              (video) => state.choose(video ? state.video : state.audio)),
+          _switch(
+              'TEMA OSCURO', state.dark, (dark) => state.update(dark: dark)),
           _Panel(
             title: 'GUARDAR EN',
             child: _row(state.outputDir, action: 'Cambiar', onTap: _pickFolder),
           ),
+          _instagram(),
           _engine(),
           if (_message != null)
             Padding(

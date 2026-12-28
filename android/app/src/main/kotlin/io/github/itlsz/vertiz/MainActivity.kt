@@ -28,6 +28,9 @@ class MainActivity : FlutterActivity() {
     private lateinit var channel: MethodChannel
     private var shared: String? = null
 
+    /** Quién espera a que se entre en Instagram. */
+    private var login: MethodChannel.Result? = null
+
     /** La cola vive en este motor: no se apaga al cerrar la pantalla. */
     override fun provideFlutterEngine(context: Context): FlutterEngine {
         val cache = FlutterEngineCache.getInstance()
@@ -121,12 +124,31 @@ class MainActivity : FlutterActivity() {
                 open(call.argument("path")!!)
                 result.success(null)
             }
+            "signIn" -> {
+                login?.success(null)
+                login = result
+                @Suppress("DEPRECATION")
+                startActivityForResult(Intent(this, InstagramActivity::class.java), SIGN_IN)
+            }
+            "signOut" -> {
+                InstagramActivity.forget(applicationContext)
+                result.success(null)
+            }
             "browse" -> {
                 launch(Intent(Intent.ACTION_VIEW, Uri.parse(call.argument("url")!!)))
                 result.success(null)
             }
             else -> result.notImplemented()
         }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != SIGN_IN) return
+        login?.success(data?.getStringExtra("path"))
+        login = null
     }
 
     private fun run(id: String, args: List<String>, result: MethodChannel.Result) {
@@ -203,6 +225,7 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val ENGINE = "vertiz"
+        const val SIGN_IN = 3
         val executor = Executors.newCachedThreadPool()
         val cancelled: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
         val lock = Any()

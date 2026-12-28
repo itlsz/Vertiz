@@ -260,6 +260,17 @@ MediaInfo parseInfo(Map<String, dynamic> json) {
     }
   }
 
+  // Una publicación con varios videos trae sus datos completos: no es una
+  // lista para marcar, se baja entera como un solo enlace.
+  final parts = ((json['entries'] as List?) ?? const []).whereType<Map>();
+  final post = parts.where((part) => part['formats'] is List).firstOrNull;
+  if (post != null) {
+    return parseInfo({
+      ...post.cast<String, dynamic>(),
+      'title': json['title'] ?? post['title'],
+    });
+  }
+
   final entries = read(json['entries']).toList();
   final formats = ((json['formats'] as List?) ?? const []).whereType<Map>();
   int? size(Map format) =>
@@ -463,6 +474,20 @@ String? parseTitle(String line) => line.startsWith(_titleTag)
     ? line.substring(_titleTag.length).trim()
     : null;
 
+/// Donde WinGet deja los programas. A ffmpeg no le pone acceso directo: queda
+/// en su carpeta, que solo llega al PATH de las apps abiertas después.
+List<String> _winget(String root) {
+  final packages = Directory('$root\\Packages');
+  return [
+    '$root\\Links',
+    if (packages.existsSync())
+      for (final package in packages.listSync().whereType<Directory>())
+        if (package.path.contains('FFmpeg'))
+          for (final version in package.listSync().whereType<Directory>())
+            '${version.path}\\bin',
+  ];
+}
+
 /// Carpetas donde buscar yt-dlp y ffmpeg.
 List<String> toolFolders() {
   final env = Platform.environment;
@@ -471,7 +496,7 @@ List<String> toolFolders() {
   return [
     File(Platform.resolvedExecutable).parent.path,
     ...(env['PATH'] ?? env['Path'] ?? '').split(windows ? ';' : ':'),
-    if (windows && local != null) '$local\\Microsoft\\WinGet\\Links',
+    if (windows && local != null) ..._winget('$local\\Microsoft\\WinGet'),
     // Las apps de Mac abiertas desde Finder no reciben el PATH de Homebrew.
     if (!windows) ...['/opt/homebrew/bin', '/usr/local/bin'],
   ].where((folder) => folder.isNotEmpty).toList();
@@ -496,47 +521,120 @@ class DownloadException implements Exception {
   String toString() => message;
 }
 
-const _instagramSession =
-    'Instagram pide tu sesión. Elige dónde tienes abierta tu cuenta.';
+/// Fallos comunes de cualquier sitio: lo que dice el motor, cómo explicarlo y
+/// si se arregla con la cuenta de la persona.
+const _common = [
+  (
+    ['not a bot'],
+    'El sitio pide comprobar que no eres un robot. Usa tu cuenta o prueba más '
+        'tarde.',
+    true
+  ),
+  (['confirm your age'], 'Ese video pide confirmar tu edad con tu cuenta.', true),
+  (['private video'], 'Ese video es privado.', true),
+  (
+    ['available in your country', 'geo restrict', 'geo-restrict'],
+    'Ese video no está disponible en tu país.',
+    false
+  ),
+  (
+    [
+      'video unavailable',
+      'video is unavailable',
+      'has been removed',
+      'http error 404',
+    ],
+    'Ese contenido ya no está disponible.',
+    false
+  ),
+  (['drm'], 'Ese contenido tiene protección anticopia.', false),
+  (
+    ['requested format is not available'],
+    'Ese enlace no ofrece esa calidad. Elige otra.',
+    false
+  ),
+  (['no space left'], 'No queda espacio en el disco.', false),
+  (
+    ['http error 429', 'too many requests'],
+    'El sitio recibió demasiadas solicitudes. Espera un rato y reintenta.',
+    false
+  ),
+  (
+    ['http error 403'],
+    'El sitio rechazó la descarga. Actualiza el motor en Ajustes y reintenta.',
+    false
+  ),
+  (
+    [
+      'failed to resolve',
+      'getaddrinfo',
+      'name resolution',
+      'network is unreachable',
+      'connection refused',
+      'timed out',
+    ],
+    'No hay conexión con el sitio. Revisa tu internet y reintenta.',
+    false
+  ),
+];
 
 /// Explica en español los fallos más comunes; los demás pasan como vienen.
 DownloadException explain(String error, String url, Tune tune,
     {bool android = false}) {
-  final text = error.toLowerCase();
+  // El enlace y su código pueden traer "403" o "drm" sin que sea el fallo.
+  final text = error
+      .toLowerCase()
+      .replaceAll(url.toLowerCase(), '')
+      .replaceFirst(RegExp(r'^\[[^\]]*\] [^\s:]+: '), '');
   bool has(List<String> parts) => parts.any(text.contains);
   if (has(['could not copy', 'failed to decrypt', 'keyring', 'could not find']) &&
           text.contains('cookie') ||
       text.contains('app-bound')) {
     return DownloadException(
-        'No se pudo leer la sesión de ese navegador. Ciérralo y prueba otra '
-        'vez, o usa un archivo de cookies.',
+        'No se pudo leer la sesión de ese navegador. Ciérralo y reintenta, o '
+        'usa un archivo de cookies.',
         needsSession: true);
   }
-  if (isInstagram(url) &&
-      has(['401', '403', 'login', 'log in', 'rate-limit', 'cookies',
-          'challenge', 'empty media response'])) {
-    if (android) {
-      return DownloadException('Instagram pide iniciar sesión para esto. '
-          'En el teléfono todavía no se puede; hazlo en Windows o Mac.');
+  if (isInstagram(url)) {
+    if (text.contains('no video in this post')) {
+      return DownloadException(android
+          ? 'Esa publicación es de fotos. En Android solo se descargan videos.'
+          : 'Esa publicación es de fotos. Elige la pestaña Fotos.');
     }
-    return DownloadException(
-        tune.hasSession
-            ? 'Instagram no aceptó tu sesión. Entra en instagram.com con ese '
-                'navegador y prueba otra vez.'
-            : _instagramSession,
-        needsSession: true);
-  }
-  if (isInstagram(url) && text.contains('could not be found')) {
-    return DownloadException(
-        'Instagram no encontró esa cuenta, o tu sesión está cerrada.',
-        needsSession: true);
+    if (has(['401', '403', 'login', 'log in', 'rate-limit', 'cookies',
+            'challenge', 'empty media response', 'unreachable']) ||
+        // Sin sesión, Instagram limita enseguida.
+        !tune.hasSession && text.contains('429')) {
+      return _instagramSession(tune, android: android);
+    }
+    if (text.contains('could not be found')) {
+      return DownloadException(
+          'Instagram no encontró esa cuenta, o tu sesión está cerrada.',
+          needsSession: true);
+    }
   }
   if (text.startsWith('unsupported url')) {
     return DownloadException(
         'Ese enlace no se reconoce aquí. Si no es de fotos, elige Video o Audio.');
   }
+  for (final (parts, message, session) in _common) {
+    if (has(parts)) return DownloadException(message, needsSession: session);
+  }
   return DownloadException(error);
 }
+
+DownloadException _instagramSession(Tune tune, {bool android = false}) =>
+    DownloadException(
+        switch ((tune.hasSession, android)) {
+          (false, false) =>
+            'Instagram pide tu sesión. Elige dónde tienes abierta tu cuenta.',
+          (false, true) => 'Instagram pide tu sesión. Entra con tu cuenta.',
+          (true, false) =>
+            'Instagram no aceptó tu sesión. Entra en instagram.com con ese '
+                'navegador y reintenta.',
+          (true, true) => 'Instagram no aceptó tu sesión. Entra otra vez.',
+        },
+        needsSession: true);
 
 class Downloader {
   Process? _process;
@@ -625,7 +723,7 @@ class Downloader {
     }
     if (song == null) {
       throw DownloadException(
-          'De Spotify, por ahora, solo canciones sueltas.');
+          'De Spotify solo se admiten canciones sueltas.');
     }
     return song;
   }
@@ -634,15 +732,15 @@ class Downloader {
   Future<String?> _photos(String url, String outputDir, Tune tune) async {
     if (!Platform.isWindows && !Platform.isMacOS) {
       throw DownloadException(
-          'Las fotos solo se descargan en Windows y Mac por ahora.');
+          'Las fotos solo se descargan en Windows y Mac.');
     }
     if (needsSession(url) && !tune.hasSession) {
-      throw DownloadException(_instagramSession, needsSession: true);
+      throw _instagramSession(tune);
     }
     final tool = findTool('gallery-dl');
     if (tool == null) {
       throw DownloadException(
-          'Falta gallery-dl. Instálalo y abre Vertiz de nuevo.');
+          'Falta gallery-dl, el motor de fotos. Instálalo y reinicia Vertiz.');
     }
     Directory(outputDir).createSync(recursive: true);
     final process = await Process.start(
@@ -699,7 +797,7 @@ class Downloader {
     final ffmpeg = findTool('ffmpeg');
     if (ytDlp == null || ffmpeg == null) {
       throw DownloadException(
-          'Falta ${ytDlp == null ? 'yt-dlp' : 'ffmpeg'}. Instálalo y abre Vertiz de nuevo.');
+          'Falta ${ytDlp == null ? 'yt-dlp' : 'ffmpeg'}. Instálalo y reinicia Vertiz.');
     }
     Directory(outputDir).createSync(recursive: true);
 
@@ -737,8 +835,7 @@ class Downloader {
         thumbnail: song.cover,
       );
     }
-    final args
- = [
+    final args = [
       ...tune.network(),
       '--ignore-config',
       '--encoding', 'utf-8',
@@ -785,7 +882,7 @@ class Downloader {
     try {
       return parseInfo(jsonDecode(out) as Map<String, dynamic>);
     } on FormatException {
-      throw DownloadException('yt-dlp respondió algo que no se entiende.');
+      throw DownloadException('No se pudo leer la respuesta del motor.');
     }
   }
 

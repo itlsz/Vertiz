@@ -93,11 +93,16 @@ class AppState extends ChangeNotifier {
 
   /// La sesión elegida para Instagram. No se usa en ningún otro sitio.
   Tune _instagram = const Tune();
+  Tune get instagram => _instagram;
 
   /// La última versión publicada que se conoce y cuándo se consultó.
   String? _latest;
   DateTime? _checked;
   bool _working = false;
+
+  /// Mientras se actualiza el motor, la cola espera.
+  bool _updating = false;
+  bool get updating => _updating;
 
   /// La versión nueva que se puede instalar, o null si esta es la última.
   String? get newVersion {
@@ -133,13 +138,23 @@ class AppState extends ChangeNotifier {
     Future<List<String>?> Function() check = outdatedPrograms,
     Future<bool> Function(List<String>) update = updatePrograms,
   }) async {
-    if (_working) return 'Espera a que termine la descarga en curso.';
-    final outdated = await check();
-    if (outdated == null) return 'No se pudo consultar si hay algo nuevo.';
-    final done = outdated.isEmpty || await update(outdated);
-    engineUpdates = done ? const [] : outdated;
-    _save();
+    if (_working) return 'Actualiza cuando termine la descarga en curso.';
+    if (_updating) return 'Ya se está actualizando.';
+    _updating = true;
     notifyListeners();
+    final List<String>? outdated;
+    final bool done;
+    try {
+      outdated = await check();
+      if (outdated == null) return 'No se pudieron buscar actualizaciones. Revisa tu internet.';
+      done = outdated.isEmpty || await update(outdated);
+      engineUpdates = done ? const [] : outdated;
+      _save();
+    } finally {
+      _updating = false;
+      notifyListeners();
+      _work();
+    }
     if (outdated.isEmpty) return 'El motor está al día.';
     final names = outdated.join(', ');
     return done ? 'Actualizado: $names.' : 'No se pudo actualizar: $names.';
@@ -147,7 +162,7 @@ class AppState extends ChangeNotifier {
 
   /// Para Instagram manda la sesión que se eligió para él; si no hay, la
   /// general.
-  Tune _tuneFor(String url) => _instagram.hasSession && isInstagram(url)
+  Tune tuneFor(String url) => _instagram.hasSession && isInstagram(url)
       ? tune.withSession(
           cookies: _instagram.cookies, cookieFile: _instagram.cookieFile)
       : tune;
@@ -165,7 +180,8 @@ class AppState extends ChangeNotifier {
   /// Pone en la cola los enlaces de [text] y devuelve cuántos encontró.
   int add(String text, {Section? section}) {
     final urls = extractUrls(text);
-    queue.addAll(urls.map((url) => Item(url, choice, section, {...extras}, _tuneFor(url))));
+    queue.addAll(urls.map(
+        (url) => Item(url, choice, section, {...extras}, tuneFor(url))));
     notifyListeners();
     _work();
     return urls.length;
@@ -173,7 +189,7 @@ class AppState extends ChangeNotifier {
 
   /// Descarga de uno en uno mientras haya enlaces esperando.
   Future<void> _work() async {
-    if (_working) return;
+    if (_working || _updating) return;
     _working = true;
     while (true) {
       final item =
@@ -218,6 +234,11 @@ class AppState extends ChangeNotifier {
       } on IOException catch (e) {
         item.error = '$e';
         item.status = Status.failed;
+      } catch (e, stack) {
+        // Un fallo imprevisto no debe dejar trabada la cola.
+        debugPrint('$e\n$stack');
+        item.error = 'Ocurrió un error inesperado: $e';
+        item.status = Status.failed;
       }
       notifyListeners();
       if (Platform.isAndroid &&
@@ -246,7 +267,7 @@ class AppState extends ChangeNotifier {
 
   void retry(Item item) {
     item
-      ..tune = _tuneFor(item.url)
+      ..tune = tuneFor(item.url)
       ..status = Status.waiting
       ..progress = null
       ..needsSession = false
@@ -255,17 +276,19 @@ class AppState extends ChangeNotifier {
     _work();
   }
 
-  /// Reintenta [item] con la cuenta abierta en un navegador o en un archivo.
-  void retryWithSession(Item item, {String cookies = '', String cookieFile = ''}) {
-    if (isInstagram(item.url)) {
-      _instagram =
-          const Tune().withSession(cookies: cookies, cookieFile: cookieFile);
-    } else {
-      tune = tune.withSession(cookies: cookies, cookieFile: cookieFile);
-    }
+  /// Guarda dónde está abierta la cuenta de Instagram; sin nada, la olvida.
+  void useInstagram({String cookies = '', String cookieFile = ''}) {
+    _instagram =
+        const Tune().withSession(cookies: cookies, cookieFile: cookieFile);
     _save();
-    retry(item);
+    notifyListeners();
   }
+
+  /// Guarda la sesión para el sitio de [url]: Instagram tiene la suya.
+  void useSession(String url, {String cookies = '', String cookieFile = ''}) =>
+      isInstagram(url)
+          ? useInstagram(cookies: cookies, cookieFile: cookieFile)
+          : adjust(tune.withSession(cookies: cookies, cookieFile: cookieFile));
 
   void clearHistory() {
     history.clear();
@@ -358,7 +381,9 @@ class AppState extends ChangeNotifier {
     if (file == null) return;
     try {
       file.parent.createSync(recursive: true);
-      file.writeAsStringSync(jsonEncode({
+      // Primero aparte: si algo se corta a medias, queda lo anterior.
+      final draft = File('${file.path}.tmp');
+      draft.writeAsStringSync(jsonEncode({
         'history': history,
         'thumbnails': thumbnails,
         'outputDir': outputDir,
@@ -373,6 +398,7 @@ class AppState extends ChangeNotifier {
         'engine': engineUpdates,
         'checked': _checked?.toIso8601String(),
       }));
+      draft.renameSync(file.path);
     } on IOException catch (e) {
       debugPrint('No se pudieron guardar los datos: $e');
     }

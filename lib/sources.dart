@@ -23,9 +23,9 @@ bool isSpotify(String url) {
 bool looksLikePhotos(String url) {
   final uri = Uri.tryParse(url);
   if (uri == null) return false;
-  final host = uri.host.toLowerCase();
-  return (host.endsWith('tiktok.com') && uri.path.contains('/photo/')) ||
-      (host.endsWith('instagram.com') && uri.path.startsWith('/stories/'));
+  return (uri.host.toLowerCase().endsWith('tiktok.com') &&
+          uri.path.contains('/photo/')) ||
+      needsSession(url);
 }
 
 bool isInstagram(String url) {
@@ -33,8 +33,10 @@ bool isInstagram(String url) {
   return host == 'instagram.com' || host.endsWith('.instagram.com');
 }
 
+/// Historias y destacadas; "/s/" es como las comparte Instagram.
 bool needsSession(String url) =>
-    isInstagram(url) && Uri.parse(url).path.startsWith('/stories/');
+    isInstagram(url) &&
+    RegExp('^/(stories|s)/').hasMatch(Uri.parse(url).path);
 
 /// Enlaces que son una lista o un canal entero, no un video. Sin esto, yt-dlp
 /// los bajaría completos aunque nadie lo haya pedido.
@@ -46,6 +48,11 @@ bool looksLikeList(String url) {
     // Un canal sí puede tener debajo un video: su directo.
     return RegExp(r'^/(playlist$|@|channel/|c/|user/)').hasMatch(uri.path) &&
         !uri.path.endsWith('/live');
+  }
+  // Un perfil: instagram.com/usuario o tiktok.com/@usuario.
+  if (isInstagram(url) || host.endsWith('tiktok.com')) {
+    return RegExp(isInstagram(url) ? r'^/[^/]+/?$' : r'^/@[^/]+/?$')
+        .hasMatch(uri.path);
   }
   return (host == 'soundcloud.com' || host.endsWith('.soundcloud.com')) &&
       uri.path.contains('/sets/');

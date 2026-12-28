@@ -236,7 +236,7 @@ class _DrawersState extends State<Drawers> {
             // En el teléfono una app no puede leer la sesión del navegador.
             if (!Platform.isAndroid) ...[
               const SizedBox(height: 6),
-              const Text('Usar mi sesión de este navegador o archivo',
+              const Text('Usar la sesión de un navegador o archivo',
                   style: TextStyle(color: ink, fontSize: 12)),
               SessionPicker(
                 tune: _tune,

@@ -22,7 +22,11 @@ class ManualPage extends StatelessWidget {
           'El motor, yt-dlp, reconoce más de mil sitios. Si uno cambia, puede '
               'fallar hasta que actualices el motor en Ajustes.'
         ),
-        ('Solo contenido público', 'Lo que puedas ver. En el computador, el cajón Red permite usar tu sesión.'),
+        (
+          'Contenido privado',
+          'Lo que tu cuenta pueda ver. La sesión de Instagram se pone en '
+              'Ajustes; en Windows y Mac, el cajón Red sirve para otros sitios.'
+        ),
       ]
     ),
     (
@@ -35,11 +39,11 @@ class ManualPage extends StatelessWidget {
         ),
         (
           'Instagram',
-          'Sus historias, y a veces sus fotos, piden tu sesión. Entra en '
-              'instagram.com con tu navegador, pega el enlace en Vertiz (las '
-              'historias son instagram.com/stories/usuario) y elige ese '
-              'navegador cuando lo pida. Instagram puede limitar cuentas que '
-              'descargan mucho.'
+          'Las historias, y a veces otras publicaciones, piden tu sesión. En '
+              'Windows y Mac, elige en Ajustes el navegador donde la tienes '
+              'abierta. En Android, pulsa Entrar en Instagram: Vertiz no ve tu '
+              'contraseña y puedes cerrar la sesión cuando quieras. Instagram '
+              'puede limitar las cuentas que descargan mucho.'
         ),
         (
           'Archivo de cookies',
@@ -158,10 +162,9 @@ class ManualPage extends StatelessWidget {
               'anticopia.'
         ),
         (
-          'Contenido privado',
-          'En el teléfono, lo que pida iniciar sesión.'
+          'Fotos en Android',
+          'Las fotos y los carruseles solo se descargan en Windows y Mac.'
         ),
-        ('En el teléfono', 'Fotos, carruseles e historias, por ahora.'),
       ]
     ),
   ];

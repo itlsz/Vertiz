@@ -288,7 +288,7 @@ class _LinkTicketState extends State<LinkTicket>
                       style: const TextStyle(color: _print, fontSize: 16),
                       decoration: const InputDecoration(
                         isDense: true,
-                        hintText: 'escribe o pega aquí',
+                        hintText: 'Pega o escribe un enlace',
                         hintStyle: TextStyle(color: Color(0xFF8A7D60)),
                         enabledBorder: UnderlineInputBorder(
                             borderSide: BorderSide(color: Color(0xFFA99C7D))),

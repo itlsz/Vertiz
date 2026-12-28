@@ -265,12 +265,12 @@ void main() {
     await state.updateEngine(check: () async => ['deno'], update: update);
     expect((updated.single, state.engineUpdates.isEmpty), ('deno', true));
     expect(await state.updateEngine(check: () async => null, update: update),
-        contains('No se pudo consultar'));
+        contains('No se pudieron buscar'));
 
     // Cambiar el motor a media descarga la rompería.
     state.add('https://x.co/1');
     expect(await state.updateEngine(check: () async => ['deno'], update: update),
-        contains('Espera'));
+        contains('Actualiza cuando'));
   });
 
   test('lee la tabla de WinGet', () {
@@ -300,7 +300,7 @@ void main() {
     await state.checkUpdates(
         app: () async => '99.0.0', engine: () async => const []);
     await tester.pumpAndSettle();
-    expect(find.text('Hay una nueva: 99.0.0'), findsOneWidget);
+    expect(find.text('Nueva versión disponible: 99.0.0'), findsOneWidget);
     expect(find.text('Actualizar'), findsOneWidget);
     expect(find.byTooltip('Ajustes: hay una versión nueva'), findsOneWidget);
   });
@@ -354,10 +354,66 @@ void main() {
     expect(without.message, contains('pide tu sesión'));
     final wrong = explain(raw, post, const Tune(cookies: 'edge'));
     expect(wrong.message, contains('no aceptó'));
-    expect(explain(raw, post, const Tune(), android: true).needsSession,
-        isFalse);
+    expect(explain(raw, post, const Tune(), android: true).message,
+        contains('Entra con tu cuenta'));
+    const limit = 'HTTP Error 429: Too Many Requests';
+    expect(explain(limit, post, const Tune()).needsSession, isTrue);
+    expect(explain(limit, post, const Tune(cookies: 'edge')).message,
+        contains('demasiadas'));
+    // El código de la publicación no debe confundirse con un fallo.
+    const photos = '[Instagram] C403login: There is no video in this post';
+    expect(explain(photos, post, const Tune()).needsSession, isFalse);
+    expect(explain(photos, post, const Tune()).message, contains('Fotos'));
     expect(explain(raw, 'https://x.co/a', const Tune()).message, raw);
     expect(isInstagram('https://noinstagram.com/p/a'), isFalse);
+  });
+
+  test('explica en español los fallos comunes de otros sitios', () {
+    String message(String error) =>
+        explain(error, 'https://x.co/a', const Tune()).message;
+    expect(message("[youtube] a: Sign in to confirm you're not a bot"),
+        contains('robot'));
+    expect(message('[youtube] a: Private video'), 'Ese video es privado.');
+    expect(message('unable to download: <urlopen error timed out>'),
+        contains('internet'));
+    expect(message('[x] a: HTTP Error 403: Forbidden'), contains('motor'));
+  });
+
+  test('una publicación con varios videos no es una lista', () {
+    final info = parseInfo({
+      'title': 'Publicación',
+      'entries': [
+        {'title': 'a', 'formats': [{'height': 720, 'vcodec': 'h264'}]},
+        {'title': 'b', 'formats': [{'height': 720, 'vcodec': 'h264'}]},
+      ],
+    });
+    expect(info.isList, isFalse);
+    expect(info.title, 'Publicación');
+    expect(info.heights.keys, [720]);
+  });
+
+  test('un fallo imprevisto no traba la cola', () async {
+    final engine = FakeDownloader();
+    final state = AppState(downloader: engine);
+    state.add('https://x.co/1 https://x.co/2');
+    engine.pending.last.completeError(StateError('raro'));
+    await pumpEventQueue();
+    expect(state.queue.first.status, Status.failed);
+    expect(state.queue.last.status, Status.running);
+  });
+
+  test('la cola espera mientras se actualiza el motor', () async {
+    final engine = FakeDownloader();
+    final state = AppState(downloader: engine);
+    final gate = Completer<bool>();
+    final update = state.updateEngine(
+        check: () async => ['yt-dlp'], update: (_) => gate.future);
+    await pumpEventQueue();
+    state.add('https://x.co/1');
+    expect(engine.pending, isEmpty);
+    gate.complete(true);
+    expect(await update, 'Actualizado: yt-dlp.');
+    expect(state.queue.single.status, Status.running);
   });
 
   test('la sesión de Instagram no llega a otros sitios', () {
@@ -379,7 +435,9 @@ void main() {
     await pumpEventQueue();
     expect(state.queue.single.needsSession, isTrue);
 
-    state.retryWithSession(state.queue.single, cookies: 'firefox');
+    state
+      ..useSession(state.queue.single.url, cookies: 'firefox')
+      ..retry(state.queue.single);
     expect(engine.tunes.last.cookies, 'firefox');
     expect(state.queue.single.needsSession, isFalse);
     // Lo demás sigue sin sesión.
@@ -401,6 +459,8 @@ void main() {
       'https://www.youtube.com/playlist?list=PL1',
       'https://youtube.com/@canal/videos',
       'https://soundcloud.com/a/sets/b',
+      'https://www.tiktok.com/@usuario',
+      'https://www.instagram.com/usuario/',
     ]) {
       expect(looksLikeList(list), isTrue, reason: list);
     }
@@ -409,6 +469,8 @@ void main() {
       'https://youtu.be/a',
       'https://soundcloud.com/a/b',
       'https://www.youtube.com/shorts/a',
+      'https://www.tiktok.com/@usuario/video/1',
+      'https://www.instagram.com/reel/a/',
     ]) {
       expect(looksLikeList(single), isFalse, reason: single);
     }
