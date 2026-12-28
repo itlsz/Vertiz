@@ -109,5 +109,5 @@ Descarga solo contenido tuyo o que tengas permiso de guardar, y respeta las cond
 
 <br>
 
-<p align="center">Creado por <a href="https://github.com/itlsz">iTLSZ</a>.<br>
+<p align="center">Creado por <a href="https://github.com/itlsz">iTLSZ</a> con <a href="LICENSE">licencia MIT</a>.<br>
 <sub>Vertiz no está afiliado a YouTube, Instagram, TikTok ni a ningún otro sitio.</sub></p>
