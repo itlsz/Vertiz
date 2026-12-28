@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 
 import 'android.dart';
 import 'downloader.dart';
+import 'sources.dart';
+import 'update.dart';
 
 enum Status { waiting, running, done, failed, cancelled }
 
@@ -17,11 +19,16 @@ class Item {
   final Choice choice;
   final Section? section;
   final Set<Extra> extras;
-  final Tune tune;
+
+  /// Cambia al reintentar, para que valga lo que se acaba de ajustar.
+  Tune tune;
   Status status = Status.waiting;
   double? progress;
   String? path;
   String? error;
+
+  /// Si falló por falta de sesión: la cola ofrece elegirla ahí mismo.
+  bool needsSession = false;
   String? thumbnail;
   String? title;
 }
@@ -75,7 +82,42 @@ class AppState extends ChangeNotifier {
   /// Lo marcado en los cajones.
   final extras = <Extra>{};
   Tune tune = const Tune();
+
+  /// La sesión elegida para Instagram. No se usa en ningún otro sitio.
+  Tune _instagram = const Tune();
+
+  /// La última versión publicada que se conoce y cuándo se consultó.
+  String? _latest;
+  DateTime? _checked;
   bool _working = false;
+
+  /// La versión nueva que se puede instalar, o null si esta es la última.
+  String? get newVersion {
+    final latest = _latest;
+    return latest != null && isNewer(latest) ? latest : null;
+  }
+
+  /// Pregunta si hay una versión nueva, como mucho una vez al día.
+  Future<void> checkUpdate(
+      {Future<String?> Function() fetch = fetchLatest, DateTime? now}) async {
+    final today = now ?? DateTime.now();
+    final last = _checked;
+    if (last != null && today.difference(last).abs().inHours < 24) return;
+    final latest = await fetch();
+    // Sin internet se vuelve a intentar la próxima vez.
+    if (latest == null) return;
+    _latest = latest;
+    _checked = today;
+    _save();
+    notifyListeners();
+  }
+
+  /// Para Instagram manda la sesión que se eligió para él; si no hay, la
+  /// general.
+  Tune _tuneFor(String url) => _instagram.hasSession && isInstagram(url)
+      ? tune.withSession(
+          cookies: _instagram.cookies, cookieFile: _instagram.cookieFile)
+      : tune;
 
   static File defaultFile() {
     if (Platform.isAndroid) return File('${Android.files}/datos.json');
@@ -90,7 +132,7 @@ class AppState extends ChangeNotifier {
   /// Pone en la cola los enlaces de [text] y devuelve cuántos encontró.
   int add(String text, {Section? section}) {
     final urls = extractUrls(text);
-    queue.addAll(urls.map((url) => Item(url, choice, section, {...extras}, tune)));
+    queue.addAll(urls.map((url) => Item(url, choice, section, {...extras}, _tuneFor(url))));
     notifyListeners();
     _work();
     return urls.length;
@@ -135,6 +177,7 @@ class AppState extends ChangeNotifier {
         }
       } on DownloadException catch (e) {
         item.error = e.message;
+        item.needsSession = e.needsSession;
         item.status = Status.failed;
       } on PlatformException catch (e) {
         item.error = e.message ?? e.code;
@@ -170,11 +213,25 @@ class AppState extends ChangeNotifier {
 
   void retry(Item item) {
     item
+      ..tune = _tuneFor(item.url)
       ..status = Status.waiting
       ..progress = null
+      ..needsSession = false
       ..error = null;
     notifyListeners();
     _work();
+  }
+
+  /// Reintenta [item] con la cuenta abierta en un navegador o en un archivo.
+  void retryWithSession(Item item, {String cookies = '', String cookieFile = ''}) {
+    if (isInstagram(item.url)) {
+      _instagram =
+          const Tune().withSession(cookies: cookies, cookieFile: cookieFile);
+    } else {
+      tune = tune.withSession(cookies: cookies, cookieFile: cookieFile);
+    }
+    _save();
+    retry(item);
   }
 
   void clearHistory() {
@@ -191,6 +248,11 @@ class AppState extends ChangeNotifier {
   }
 
   void adjust(Tune tune) {
+    // Quien cambia la sesión en el cajón Red quiere esa en todos los sitios.
+    if (tune.cookies != this.tune.cookies ||
+        tune.cookieFile != this.tune.cookieFile) {
+      _instagram = const Tune();
+    }
     this.tune = tune;
     _save();
     notifyListeners();
@@ -218,6 +280,10 @@ class AppState extends ChangeNotifier {
       dark = data['board'] as bool? ?? true;
       tune = Tune.fromJson(
           (data['tune'] as Map?)?.cast<String, dynamic>() ?? const {});
+      _instagram = Tune.fromJson(
+          (data['instagram'] as Map?)?.cast<String, dynamic>() ?? const {});
+      _latest = data['latest'] as String?;
+      _checked = DateTime.tryParse(data['checked'] as String? ?? '');
       extras.addAll(((data['extras'] as List?) ?? const [])
           .map((name) => Extra.values.byName(name as String)));
     } catch (e) {
@@ -240,6 +306,9 @@ class AppState extends ChangeNotifier {
         'board': dark,
         'extras': [for (final extra in extras) extra.name],
         'tune': tune.toJson(),
+        'instagram': _instagram.toJson(),
+        'latest': _latest,
+        'checked': _checked?.toIso8601String(),
       }));
     } on IOException catch (e) {
       debugPrint('No se pudieron guardar los datos: $e');

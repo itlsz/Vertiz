@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -13,7 +14,10 @@ import 'pages.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (Platform.isAndroid) await Android.start();
-  runApp(VertizApp(AppState(file: AppState.defaultFile())));
+  final state = AppState(file: AppState.defaultFile());
+  runApp(VertizApp(state));
+  // Sin esperar: la app abre igual aunque no haya internet.
+  unawaited(state.checkUpdate());
 }
 
 class VertizApp extends StatefulWidget {
@@ -142,7 +146,9 @@ class _VertizAppState extends State<VertizApp> {
     final buttons = [
       for (final (i, (icon, label)) in _sections.indexed)
         IconButton(
-          tooltip: label,
+          tooltip: i == 3 && widget.state.newVersion != null
+              ? '$label: hay una versión nueva'
+              : label,
           color: cream,
           isSelected: _page == i,
           style: IconButton.styleFrom(
@@ -151,8 +157,12 @@ class _VertizAppState extends State<VertizApp> {
           ),
           onPressed: () => setState(() => _page = i),
           icon: Badge(
-            isLabelVisible: i == 1 && pending > 0,
-            label: Text('$pending'),
+            isLabelVisible: (i == 1 && pending > 0) ||
+                (i == 3 && widget.state.newVersion != null),
+            // En Ajustes es solo un punto: hay una versión nueva.
+            label: i == 1 ? Text('$pending') : null,
+            backgroundColor: const Color(0xFFE0301E),
+            textColor: Colors.white,
             child: Glyph(icon),
           ),
         ),

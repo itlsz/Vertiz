@@ -34,6 +34,9 @@ class _DownloadPageState extends State<DownloadPage> {
   int _request = 0;
   String? _error;
 
+  /// Lo que había elegido antes de que un enlace de fotos cambiara la pestaña.
+  Choice? _before;
+
   @override
   void initState() {
     super.initState();
@@ -74,10 +77,17 @@ class _DownloadPageState extends State<DownloadPage> {
     });
     final urls = extractUrls(_links.text);
     // Los enlaces que solo pueden ser fotos cambian solos a esa pestaña.
-    if (!Platform.isAndroid &&
+    final photos = !Platform.isAndroid &&
         urls.length == 1 &&
-        looksLikePhotos(urls.single)) {
+        looksLikePhotos(urls.single);
+    final before = _before;
+    if (photos && widget.state.choice != Choice.photos) {
+      _before = widget.state.choice;
       _choose(Choice.photos);
+    } else if (!photos && before != null) {
+      // Y al quitar ese enlace vuelve lo de siempre.
+      _before = null;
+      _choose(before);
     }
     if (urls.length == 1 && widget.state.choice != Choice.photos) {
       _timer
@@ -165,6 +175,26 @@ class _DownloadPageState extends State<DownloadPage> {
       return;
     }
     final entries = _info?.entries ?? const <Entry>[];
+    final urls = extractUrls(_links.text);
+    if (entries.isEmpty && widget.state.choice != Choice.photos) {
+      // Una lista nunca se baja entera sin haberla mostrado antes.
+      final list = urls.any(looksLikeList);
+      if (urls.length > 1 && list) {
+        setState(() =>
+            _error = 'Pega sola la lista o el canal, sin otros enlaces.');
+        return;
+      }
+      if (_info?.isList ?? false) {
+        setState(() => _error = 'No se pudieron leer los videos de esa lista.');
+        return;
+      }
+      if (urls.length == 1 && _info == null && (list || _playlist)) {
+        if (!_loading) _preview();
+        setState(() => _error =
+            'Es una lista: espera a que aparezca y marca los videos.');
+        return;
+      }
+    }
     final text = entries.isEmpty ? _links.text : _selected.join('\n');
     if (widget.state.add(text, section: section) == 0) {
       setState(() => _error = entries.isEmpty
@@ -357,6 +387,7 @@ class _DownloadPageState extends State<DownloadPage> {
               widget.state.choice == Choice.photos ? 2 : (audio ? 1 : 0)
             },
             onSelectionChanged: (value) {
+              _before = null;
               _choose(const [Choice.p1080, Choice.mp3, Choice.photos]
                   [value.first]);
               _reset();

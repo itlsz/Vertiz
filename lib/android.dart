@@ -77,4 +77,8 @@ abstract final class Android {
 
   static Future<void> open(String path) =>
       _channel.invokeMethod('open', {'path': path});
+
+  /// Abre una página en el navegador.
+  static Future<void> browse(String url) =>
+      _channel.invokeMethod('browse', {'url': url});
 }

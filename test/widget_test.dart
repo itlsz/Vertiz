@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,10 +7,16 @@ import 'package:vertiz/app_state.dart';
 import 'package:vertiz/downloader.dart';
 import 'package:vertiz/sources.dart';
 import 'package:vertiz/main.dart';
+import 'package:vertiz/update.dart';
 
 /// Motor de mentira: cada descarga termina cuando la prueba lo decide.
 class FakeDownloader extends Downloader {
   final pending = <Completer<String?>>[];
+  final tunes = <Tune>[];
+
+  /// Lo que responde al consultar un enlace.
+  MediaInfo info = const MediaInfo(title: 'Video de prueba', heights: {720: null});
+  Completer<void>? gate;
 
   @override
   Future<String?> download(String url, Choice choice, String outputDir,
@@ -21,6 +28,7 @@ class FakeDownloader extends Downloader {
       void Function(String)? onTitle}) {
     final completer = Completer<String?>();
     pending.add(completer);
+    tunes.add(tune);
     return completer.future;
   }
 
@@ -29,8 +37,10 @@ class FakeDownloader extends Downloader {
 
   @override
   Future<MediaInfo> probe(String url,
-          {bool playlist = false, Tune tune = const Tune()}) async =>
-      const MediaInfo(title: 'Video de prueba', heights: {720: null});
+      {bool playlist = false, Tune tune = const Tune()}) async {
+    await gate?.future;
+    return info;
+  }
 }
 
 void main() {
@@ -193,5 +203,194 @@ void main() {
     final args = buildGalleryArgs(url: '-x', outputDir: 'x');
     expect(args.sublist(args.length - 2), ['--', '-x']);
     expect(parseGalleryFile('# C:/a.jpg'), 'C:/a.jpg');
+  });
+
+  test('sabe qué versión es más nueva', () {
+    expect(isNewer('0.4.0', '0.3.9'), isTrue);
+    expect(isNewer('v0.10.0', '0.9.0'), isTrue);
+    expect(isNewer('0.3.0', '0.3.0'), isFalse);
+    expect(isNewer('0.2.9', '0.3.0'), isFalse);
+    expect(isNewer('cualquier cosa', '0.3.0'), isFalse);
+    // Si se olvida cambiar una de las dos, el aviso mentiría.
+    expect(File('pubspec.yaml').readAsStringSync(),
+        contains('version: $appVersion+'));
+  });
+
+  test('consulta la versión una vez al día y la recuerda', () async {
+    final folder = Directory.systemTemp.createTempSync('vertiz');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final file = File('${folder.path}/datos.json');
+    var asked = 0;
+    Future<String?> fetch() async {
+      asked++;
+      return '99.0.0';
+    }
+
+    final day = DateTime(2027, 1, 1, 12);
+    final state = AppState(downloader: FakeDownloader(), file: file);
+    await state.checkUpdate(fetch: () async => null, now: day);
+    expect(state.newVersion, isNull);
+    await state.checkUpdate(fetch: fetch, now: day);
+    await state.checkUpdate(
+        fetch: fetch, now: day.add(const Duration(hours: 5)));
+    expect((asked, state.newVersion), (1, '99.0.0'));
+
+    final again = AppState(downloader: FakeDownloader(), file: file);
+    expect(again.newVersion, '99.0.0');
+    await again.checkUpdate(
+        fetch: fetch, now: day.add(const Duration(hours: 25)));
+    expect(asked, 2);
+  });
+
+  testWidgets('Ajustes muestra la versión y la nueva', (tester) async {
+    final state = AppState(downloader: FakeDownloader());
+    await tester.pumpWidget(VertizApp(state));
+    await tester.tap(find.byTooltip('Ajustes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Versión $appVersion'), findsOneWidget);
+    expect(find.text('Actualizar'), findsNothing);
+    await state.checkUpdate(fetch: () async => '99.0.0');
+    await tester.pumpAndSettle();
+    expect(find.text('Hay una nueva: 99.0.0'), findsOneWidget);
+    expect(find.text('Actualizar'), findsOneWidget);
+    expect(find.byTooltip('Ajustes: hay una versión nueva'), findsOneWidget);
+  });
+
+  test('explica en español lo que pide Instagram', () {
+    const post = 'https://www.instagram.com/p/abc/';
+    const raw = "HttpError: '401 Unauthorized' for 'https://x'";
+    final without = explain(raw, post, const Tune());
+    expect(without.needsSession, isTrue);
+    expect(without.message, contains('pide tu sesión'));
+    final wrong = explain(raw, post, const Tune(cookies: 'edge'));
+    expect(wrong.message, contains('no aceptó'));
+    expect(explain(raw, post, const Tune(), android: true).needsSession,
+        isFalse);
+    expect(explain(raw, 'https://x.co/a', const Tune()).message, raw);
+    expect(isInstagram('https://noinstagram.com/p/a'), isFalse);
+  });
+
+  test('la sesión de Instagram no llega a otros sitios', () {
+    const tune = Tune(cookies: 'edge');
+    expect(
+        buildGalleryArgs(
+            url: 'https://www.instagram.com/p/a/', outputDir: 'x', tune: tune),
+        containsAllInOrder(['--cookies-from-browser', 'edge/.instagram.com']));
+    expect(tune.withSession(cookieFile: 'c.txt').network,
+        ['--cookies', 'c.txt']);
+  });
+
+  test('reintentar usa la sesión recién elegida', () async {
+    final engine = FakeDownloader();
+    final state = AppState(downloader: engine);
+    state.add('https://www.instagram.com/stories/a/');
+    engine.pending.last
+        .completeError(DownloadException('sin sesión', needsSession: true));
+    await pumpEventQueue();
+    expect(state.queue.single.needsSession, isTrue);
+
+    state.retryWithSession(state.queue.single, cookies: 'firefox');
+    expect(engine.tunes.last.cookies, 'firefox');
+    expect(state.queue.single.needsSession, isFalse);
+    // Lo demás sigue sin sesión.
+    expect(state.tune.hasSession, isFalse);
+    engine.pending.last.complete('a.jpg');
+    await pumpEventQueue();
+    state.add('https://youtu.be/abc');
+    expect(engine.tunes.last.hasSession, isFalse);
+    engine.pending.last.completeError(DownloadException('falló'));
+    await pumpEventQueue();
+
+    state.adjust(state.tune.copyWith(rate: '2M'));
+    state.retry(state.queue.last);
+    expect(engine.tunes.last.rate, '2M');
+  });
+
+  test('reconoce listas y canales, no videos sueltos', () {
+    for (final list in [
+      'https://www.youtube.com/playlist?list=PL1',
+      'https://youtube.com/@canal/videos',
+      'https://soundcloud.com/a/sets/b',
+    ]) {
+      expect(looksLikeList(list), isTrue, reason: list);
+    }
+    for (final single in [
+      'https://www.youtube.com/watch?v=a&list=PL1',
+      'https://youtu.be/a',
+      'https://soundcloud.com/a/b',
+      'https://www.youtube.com/shorts/a',
+    ]) {
+      expect(looksLikeList(single), isFalse, reason: single);
+    }
+    final channel = parseInfo({
+      '_type': 'playlist',
+      'entries': [
+        {
+          'entries': [
+            {'url': 'https://x.co/1', 'title': 'uno'}
+          ]
+        },
+      ],
+    });
+    expect((channel.isList, channel.entries.length), (true, 1));
+  });
+
+  testWidgets('una lista no se descarga sin mostrarla', (tester) async {
+    final engine = FakeDownloader()
+      ..gate = Completer<void>()
+      ..info = const MediaInfo(title: 'Lista', isList: true, entries: [
+        Entry('https://x.co/1', 'uno'),
+        Entry('https://x.co/2', 'dos'),
+      ]);
+    final state = AppState(downloader: engine);
+    await tester.pumpWidget(VertizApp(state));
+    await tester.enterText(find.byType(TextField).first,
+        'https://www.youtube.com/playlist?list=PL1');
+    await tester.ensureVisible(find.text('DESCARGAR'));
+    await tester.tap(find.text('DESCARGAR'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(state.queue, isEmpty);
+    expect(find.textContaining('Es una lista'), findsOneWidget);
+    engine.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('uno'), findsOneWidget);
+    await tester.ensureVisible(find.text('DESCARGAR'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('DESCARGAR'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(state.queue.map((item) => item.url),
+        ['https://x.co/1', 'https://x.co/2']);
+  });
+
+  testWidgets('tras un enlace de fotos vuelve a lo de antes', (tester) async {
+    final state = AppState(downloader: FakeDownloader())
+      ..update(choice: Choice.mp3);
+    await tester.pumpWidget(VertizApp(state));
+    final field = find.byType(TextField).first;
+    await tester.enterText(field, 'https://www.tiktok.com/@a/photo/1');
+    await tester.pump();
+    expect(state.choice, Choice.photos);
+    await tester.enterText(field, 'https://youtu.be/abc');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(state.choice, Choice.mp3);
+    expect(find.text('Video de prueba'), findsOneWidget);
+  });
+
+  testWidgets('la cola ofrece elegir la sesión', (tester) async {
+    final engine = FakeDownloader();
+    final state = AppState(downloader: engine);
+    await tester.pumpWidget(VertizApp(state));
+    state.add('https://www.instagram.com/stories/a/');
+    engine.pending.last
+        .completeError(DownloadException('Pide sesión', needsSession: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Cola'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Firefox'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(engine.tunes.last.cookies, 'firefox');
+    engine.pending.last.complete(null);
+    await tester.pump(const Duration(seconds: 1));
   });
 }

@@ -28,11 +28,27 @@ bool looksLikePhotos(String url) {
       (host.endsWith('instagram.com') && uri.path.startsWith('/stories/'));
 }
 
-bool needsSession(String url) {
+bool isInstagram(String url) {
+  final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+  return host == 'instagram.com' || host.endsWith('.instagram.com');
+}
+
+bool needsSession(String url) =>
+    isInstagram(url) && Uri.parse(url).path.startsWith('/stories/');
+
+/// Enlaces que son una lista o un canal entero, no un video. Sin esto, yt-dlp
+/// los bajaría completos aunque nadie lo haya pedido.
+bool looksLikeList(String url) {
   final uri = Uri.tryParse(url);
-  return uri != null &&
-      uri.host.toLowerCase().endsWith('instagram.com') &&
-      uri.path.startsWith('/stories/');
+  if (uri == null) return false;
+  final host = uri.host.toLowerCase();
+  if (host == 'youtube.com' || host.endsWith('.youtube.com')) {
+    // Un canal sí puede tener debajo un video: su directo.
+    return RegExp(r'^/(playlist$|@|channel/|c/|user/)').hasMatch(uri.path) &&
+        !uri.path.endsWith('/live');
+  }
+  return (host == 'soundcloud.com' || host.endsWith('.soundcloud.com')) &&
+      uri.path.contains('/sets/');
 }
 
 String _unescape(String text) => text.replaceAllMapped(

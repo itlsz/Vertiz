@@ -7,8 +7,11 @@ import 'android.dart';
 import 'app_state.dart';
 import 'board.dart';
 import 'downloader.dart';
+import 'drawers.dart';
 import 'glyphs.dart';
+import 'sources.dart';
 import 'ticket.dart';
+import 'update.dart';
 
 String fileName(String path) => path.split(Platform.pathSeparator).last;
 
@@ -134,7 +137,7 @@ class QueuePage extends StatelessWidget {
                       ),
                       Text(
                         item.error ?? item.choice.label,
-                        maxLines: 2,
+                        maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                             color: cream.withValues(alpha: 0.6), fontSize: 12),
@@ -164,6 +167,30 @@ class QueuePage extends StatelessWidget {
                 ),
               ],
             ),
+            if (item.needsSession &&
+                item.status == Status.failed &&
+                !Platform.isAndroid)
+              Padding(
+                padding: const EdgeInsets.only(top: 8, left: 40),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SessionPicker(
+                      onPick: ({cookies = '', cookieFile = ''}) =>
+                          state.retryWithSession(item,
+                              cookies: cookies, cookieFile: cookieFile),
+                    ),
+                    Text(
+                      isInstagram(item.url)
+                          ? 'Al elegir se reintenta. Tu sesión se lee en este '
+                              'equipo y solo se usa con Instagram.'
+                          : 'Al elegir se reintenta y queda en el cajón Red.',
+                      style: TextStyle(
+                          color: cream.withValues(alpha: 0.6), fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
             if (item.status == Status.running)
               LinearProgressIndicator(value: item.progress, color: amber),
           ],
@@ -349,6 +376,36 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
+  /// Qué versión es esta y, si hay otra, el botón para ir por ella.
+  Widget _version() {
+    final latest = widget.state.newVersion;
+    return _Panel(
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Versión $appVersion'),
+                if (latest != null)
+                  Text('Hay una nueva: $latest',
+                      style:
+                          TextStyle(color: gold, fontWeight: FontWeight.bold)),
+              ],
+            ),
+          ),
+          if (latest != null)
+            FilledButton(
+              style: FilledButton.styleFrom(
+                  backgroundColor: amber, foregroundColor: ink),
+              onPressed: openReleases,
+              child: const Text('Actualizar'),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _quality() {
     final state = widget.state;
     if (state.choice == Choice.photos) {
@@ -433,6 +490,7 @@ class _SettingsPageState extends State<SettingsPage> {
       title: 'Ajustes',
       child: ListView(
         children: [
+          _version(),
           _quality(),
           Row(
             children: [

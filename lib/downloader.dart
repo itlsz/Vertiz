@@ -66,6 +66,7 @@ class Tune {
     this.proxy = '',
     this.rate = '',
     this.cookies = '',
+    this.cookieFile = '',
     this.expert = '',
   });
 
@@ -73,6 +74,7 @@ class Tune {
       : proxy = json['proxy'] as String? ?? '',
         rate = json['rate'] as String? ?? '',
         cookies = json['cookies'] as String? ?? '',
+        cookieFile = json['cookieFile'] as String? ?? '',
         expert = json['expert'] as String? ?? '';
 
   final String proxy;
@@ -83,24 +85,44 @@ class Tune {
   /// Navegador del que se toma la sesión iniciada.
   final String cookies;
 
+  /// Archivo cookies.txt exportado del navegador, si no se pudo leer directo.
+  final String cookieFile;
+
   /// Opciones de yt-dlp escritas a mano.
   final String expert;
 
-  Tune copyWith({String? proxy, String? rate, String? cookies, String? expert}) =>
-      Tune(
+  bool get hasSession => cookies.isNotEmpty || cookieFile.isNotEmpty;
+
+  Tune copyWith({String? proxy, String? rate, String? expert}) => Tune(
         proxy: proxy ?? this.proxy,
         rate: rate ?? this.rate,
-        cookies: cookies ?? this.cookies,
+        cookies: cookies,
+        cookieFile: cookieFile,
         expert: expert ?? this.expert,
       );
 
-  Map<String, String> toJson() =>
-      {'proxy': proxy, 'rate': rate, 'cookies': cookies, 'expert': expert};
+  /// La sesión sale de un navegador o de un archivo, nunca de los dos.
+  Tune withSession({String cookies = '', String cookieFile = ''}) => Tune(
+        proxy: proxy,
+        rate: rate,
+        cookies: cookies,
+        cookieFile: cookieFile,
+        expert: expert,
+      );
+
+  Map<String, String> toJson() => {
+        'proxy': proxy,
+        'rate': rate,
+        'cookies': cookies,
+        'cookieFile': cookieFile,
+        'expert': expert,
+      };
 
   /// Lo que también hace falta para consultar un enlace.
   List<String> get network => [
         if (proxy.trim().isNotEmpty) ...['--proxy', proxy.trim()],
         if (cookies.isNotEmpty) ...['--cookies-from-browser', cookies],
+        if (cookieFile.isNotEmpty) ...['--cookies', cookieFile],
       ];
 }
 
@@ -180,6 +202,7 @@ class MediaInfo {
     this.thumbnail,
     this.heights = const {},
     this.entries = const [],
+    this.isList = false,
   });
 
   final String title;
@@ -193,6 +216,9 @@ class MediaInfo {
 
   /// Videos de una lista; vacío si es un solo video.
   final List<Entry> entries;
+
+  /// Si es una lista, aunque no se hayan podido leer sus videos.
+  final bool isList;
 
   /// Si el video tiene la calidad de [choice].
   bool offers(Choice choice) =>
@@ -217,11 +243,19 @@ class MediaInfo {
 }
 
 MediaInfo parseInfo(Map<String, dynamic> json) {
-  final entries = [
-    for (final entry in (json['entries'] as List?) ?? const [])
-      if (entry is Map && '${entry['url']}'.startsWith('http'))
-        Entry('${entry['url']}', '${entry['title'] ?? entry['url']}'),
-  ];
+  // Un canal trae listas dentro de la lista: videos, cortos, directos.
+  Iterable<Entry> read(Object? list) sync* {
+    for (final entry in (list as List?) ?? const []) {
+      if (entry is! Map) continue;
+      if (entry['entries'] is List) {
+        yield* read(entry['entries']);
+      } else if ('${entry['url']}'.startsWith('http')) {
+        yield Entry('${entry['url']}', '${entry['title'] ?? entry['url']}');
+      }
+    }
+  }
+
+  final entries = read(json['entries']).toList();
   final formats = ((json['formats'] as List?) ?? const []).whereType<Map>();
   int? size(Map format) =>
       ((format['filesize'] ?? format['filesize_approx']) as num?)?.round();
@@ -251,6 +285,7 @@ MediaInfo parseInfo(Map<String, dynamic> json) {
     thumbnail: json['thumbnail'] as String?,
     heights: heights,
     entries: entries,
+    isList: json['_type'] == 'playlist',
   );
 }
 
@@ -384,7 +419,15 @@ List<String> buildGalleryArgs({
       '--config-ignore',
       '--no-input',
       '-d', outputDir,
-      ...tune.network,
+      // El archivo de cookies es de la persona: solo se lee.
+      '-o', 'cookies-update=false',
+      if (tune.proxy.trim().isNotEmpty) ...['--proxy', tune.proxy.trim()],
+      // De Instagram solo se toman las cookies de Instagram.
+      if (tune.cookies.isNotEmpty) ...[
+        '--cookies-from-browser',
+        isInstagram(url) ? '${tune.cookies}/.instagram.com' : tune.cookies,
+      ],
+      if (tune.cookieFile.isNotEmpty) ...['--cookies', tune.cookieFile],
       if (tune.rate.trim().isNotEmpty) ...['--limit-rate', tune.rate.trim()],
       '--',
       url,
@@ -445,10 +488,47 @@ String? findTool(String name) {
 }
 
 class DownloadException implements Exception {
-  DownloadException(this.message);
+  DownloadException(this.message, {this.needsSession = false});
   final String message;
+
+  /// Si se arregla eligiendo dónde está abierta la cuenta.
+  final bool needsSession;
   @override
   String toString() => message;
+}
+
+/// Explica en español los fallos más comunes; los demás pasan como vienen.
+DownloadException explain(String error, String url, Tune tune,
+    {bool android = false}) {
+  final text = error.toLowerCase();
+  bool has(List<String> parts) => parts.any(text.contains);
+  if (has(['could not copy', 'failed to decrypt', 'keyring', 'could not find']) &&
+          text.contains('cookie') ||
+      text.contains('app-bound')) {
+    return DownloadException(
+        'No se pudo leer la sesión de ese navegador. Ciérralo y prueba otra '
+        'vez, o usa un archivo de cookies.',
+        needsSession: true);
+  }
+  if (isInstagram(url) &&
+      has(['401', '403', 'login', 'log in', 'rate-limit', 'cookies',
+          'challenge', 'empty media response'])) {
+    if (android) {
+      return DownloadException('Instagram pide iniciar sesión para esto. '
+          'En el teléfono todavía no se puede; hazlo en Windows o Mac.');
+    }
+    return DownloadException(
+        tune.hasSession
+            ? 'Instagram no aceptó tu sesión. Entra en instagram.com con ese '
+                'navegador y prueba otra vez.'
+            : 'Instagram pide tu sesión. Elige dónde tienes abierta tu cuenta.',
+        needsSession: true);
+  }
+  if (text.startsWith('unsupported url')) {
+    return DownloadException(
+        'Ese enlace no se reconoce aquí. Si no es de fotos, elige Video o Audio.');
+  }
+  return DownloadException(error);
 }
 
 class Downloader {
@@ -473,6 +553,8 @@ class Downloader {
     Song? song;
     if (isSpotify(url)) {
       song = await _song(url);
+      // Se pudo cancelar mientras se consultaba.
+      if (_cancelled) return null;
       // De Spotify solo sale audio.
       if (!choice.isAudio) choice = Choice.mp3;
     }
@@ -519,8 +601,10 @@ class Downloader {
     if (_cancelled) return null;
     final file = path;
     if (code != 0 || file == null) {
-      throw DownloadException(
-          error.isEmpty ? 'No se pudo descargar (código $code).' : error);
+      if (error.isEmpty) {
+        throw DownloadException('No se pudo descargar (código $code).');
+      }
+      throw explain(error, url, tune, android: Platform.isAndroid);
     }
     return file;
   }
@@ -545,9 +629,10 @@ class Downloader {
       throw DownloadException(
           'Las fotos solo se descargan en Windows y Mac por ahora.');
     }
-    if (needsSession(url) && tune.cookies.isEmpty) {
+    if (needsSession(url) && !tune.hasSession) {
       throw DownloadException(
-          'Las stories piden tu sesión: abre el cajón Red y elige tu navegador.');
+          'Las historias piden tu sesión. Elige dónde tienes abierta tu cuenta.',
+          needsSession: true);
     }
     final tool = findTool('gallery-dl');
     if (tool == null) {
@@ -587,9 +672,9 @@ class Downloader {
     if (_cancelled) return null;
     final file = first;
     if (file == null) {
-      throw DownloadException(error.isNotEmpty
-          ? error
-          : 'No se encontraron fotos en ese enlace (código $code).');
+      if (error.isNotEmpty) throw explain(error, url, tune);
+      throw DownloadException(
+          'No se encontraron fotos en ese enlace (código $code).');
     }
     return file;
   }
@@ -687,8 +772,10 @@ class Downloader {
           .where((line) => line.startsWith('ERROR:'))
           .map((line) => line.substring(6).trim())
           .join(' ');
-      throw DownloadException(
-          error.isEmpty ? 'No se pudo consultar el enlace.' : error);
+      if (error.isEmpty) {
+        throw DownloadException('No se pudo consultar el enlace.');
+      }
+      throw explain(error, url, tune, android: Platform.isAndroid);
     }
     try {
       return parseInfo(jsonDecode(out) as Map<String, dynamic>);

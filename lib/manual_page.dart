@@ -34,9 +34,18 @@ class ManualPage extends StatelessWidget {
               'otros sitios. Solo en Windows y Mac, con gallery-dl instalado.'
         ),
         (
-          'Stories',
-          'Pega instagram.com/stories/usuario y elige tu navegador en el cajón '
-              'Red. Instagram puede limitar cuentas que descargan mucho.'
+          'Instagram',
+          'Sus historias, y a veces sus fotos, piden tu sesión. Entra en '
+              'instagram.com con tu navegador, pega el enlace en Vertiz (las '
+              'historias son instagram.com/stories/usuario) y elige ese '
+              'navegador cuando lo pida. Instagram puede limitar cuentas que '
+              'descargan mucho.'
+        ),
+        (
+          'Archivo de cookies',
+          'Si tu navegador no deja leer la sesión, exporta un cookies.txt con '
+              'una extensión y elígelo con "Archivo…". Ese archivo abre tu '
+              'cuenta: no lo compartas y bórralo al terminar.'
         ),
         (
           'Spotify',
@@ -67,6 +76,10 @@ class ManualPage extends StatelessWidget {
               'tenga cada enlace.'
         ),
         ('Mejor', 'La mayor que ofrezca el enlace; el boleto dice cuál es.'),
+        (
+          '4K en Mac',
+          'QuickTime no abre algunos videos en 2K o 4K. Usa VLC, o elige 1080p.'
+        ),
         (
           'Peso',
           'Es aproximado. Un guion significa que el sitio no lo informa.'
@@ -148,7 +161,7 @@ class ManualPage extends StatelessWidget {
           'Contenido privado',
           'En el teléfono, lo que pida iniciar sesión.'
         ),
-        ('Todavía no', 'Fotos ni carruseles.'),
+        ('En el teléfono', 'Fotos, carruseles e historias, por ahora.'),
       ]
     ),
   ];

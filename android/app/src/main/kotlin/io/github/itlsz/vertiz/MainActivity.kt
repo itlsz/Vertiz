@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -116,6 +117,10 @@ class MainActivity : FlutterActivity() {
                 open(call.argument("path")!!)
                 result.success(null)
             }
+            "browse" -> {
+                browse(call.argument("url")!!)
+                result.success(null)
+            }
             else -> result.notImplemented()
         }
     }
@@ -173,6 +178,16 @@ class MainActivity : FlutterActivity() {
             } catch (e: ActivityNotFoundException) {
                 android.util.Log.w("Vertiz", "Nada puede abrir $path", e)
             }
+        }
+    }
+
+    private fun browse(url: String) {
+        try {
+            startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } catch (e: ActivityNotFoundException) {
+            android.util.Log.w("Vertiz", "No hay navegador para abrir $url", e)
         }
     }
 
