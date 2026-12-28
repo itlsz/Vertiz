@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vertiz/app_state.dart';
 import 'package:vertiz/downloader.dart';
+import 'package:vertiz/sources.dart';
 import 'package:vertiz/main.dart';
 
 /// Motor de mentira: cada descarga termina cuando la prueba lo decide.
@@ -169,5 +170,27 @@ void main() {
     await tester.tap(find.text('DESCARGAR'));
     await tester.pump();
     expect(find.text('Pega un enlace que empiece por http.'), findsOneWidget);
+  });
+
+  test('lee una canción de Spotify', () {
+    final song = parseSpotify(
+        '<meta property="og:type" content="music.song"/>'
+        '<meta property="og:title" content="Tú &amp; yo"/>'
+        '<meta property="og:description" content="Ana · Disco · Song · 2020"/>')!;
+    expect((song.title, song.artist), ('Tú & yo', 'Ana'));
+    expect(parseSpotify('<meta property="og:title" content="Lista"/>'), isNull);
+    final args = buildArgs(
+        url: song.search, song: song, choice: Choice.mp3, outputDir: 'x');
+    expect(args.last, 'ytsearch1:Ana Tú & yo');
+    expect(args, contains('Tú & yo'));
+  });
+
+  test('reconoce fotos y protege el enlace de gallery-dl', () {
+    expect(looksLikePhotos('https://www.tiktok.com/@a/photo/1'), isTrue);
+    expect(looksLikePhotos('https://www.instagram.com/stories/a/'), isTrue);
+    expect(looksLikePhotos('https://youtu.be/abc'), isFalse);
+    final args = buildGalleryArgs(url: '-x', outputDir: 'x');
+    expect(args.sublist(args.length - 2), ['--', '-x']);
+    expect(parseGalleryFile('# C:/a.jpg'), 'C:/a.jpg');
   });
 }

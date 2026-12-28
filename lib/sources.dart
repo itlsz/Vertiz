@@ -1,0 +1,92 @@
+/// Lo que no baja yt-dlp solo: canciones de Spotify y fotos.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+class Song {
+  const Song(this.title, this.artist, [this.cover]);
+  final String title;
+  final String artist;
+  final String? cover;
+
+  /// Lo que se le pide a yt-dlp: la primera coincidencia en YouTube.
+  String get search => 'ytsearch1:$artist $title';
+}
+
+bool isSpotify(String url) {
+  final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+  return host == 'open.spotify.com' || host == 'spotify.link';
+}
+
+/// Enlaces que son de fotos sin duda: fotos de TikTok y stories.
+bool looksLikePhotos(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null) return false;
+  final host = uri.host.toLowerCase();
+  return (host.endsWith('tiktok.com') && uri.path.contains('/photo/')) ||
+      (host.endsWith('instagram.com') && uri.path.startsWith('/stories/'));
+}
+
+bool needsSession(String url) {
+  final uri = Uri.tryParse(url);
+  return uri != null &&
+      uri.host.toLowerCase().endsWith('instagram.com') &&
+      uri.path.startsWith('/stories/');
+}
+
+String _unescape(String text) => text.replaceAllMapped(
+        RegExp(r'&(#x[0-9a-fA-F]+|#\d+|amp|quot|apos|lt|gt);'), (m) {
+      final name = m[1]!;
+      if (name.startsWith('#x')) {
+        return String.fromCharCode(int.parse(name.substring(2), radix: 16));
+      }
+      if (name.startsWith('#')) {
+        return String.fromCharCode(int.parse(name.substring(1)));
+      }
+      return const {
+        'amp': '&',
+        'quot': '"',
+        'apos': "'",
+        'lt': '<',
+        'gt': '>',
+      }[name]!;
+    });
+
+/// Lee título, artista y carátula de la página de una canción. Null si la
+/// página no es de una canción.
+Song? parseSpotify(String html) {
+  String? meta(String name) {
+    final match =
+        RegExp('<meta (?:property|name)="$name" content="([^"]*)"')
+            .firstMatch(html);
+    return match == null ? null : _unescape(match[1]!);
+  }
+
+  final title = meta('og:title');
+  // "Artista · Álbum · Song · Año"
+  final artist = meta('music:musician_description') ??
+      meta('og:description')?.split(' · ').first;
+  final isSong = html.contains('content="music.song"') ||
+      meta('music:musician_description') != null;
+  if (title == null || artist == null || !isSong) return null;
+  return Song(title, artist, meta('og:image'));
+}
+
+/// Consulta la página pública de la canción. No se toca el audio de Spotify.
+Future<Song?> fetchSpotify(String url) async {
+  final client = HttpClient()
+    ..userAgent = 'Vertiz'
+    ..connectionTimeout = const Duration(seconds: 15);
+  try {
+    final request = await client.getUrl(Uri.parse(url));
+    final response = await request.close();
+    if (response.statusCode != 200) return null;
+    final html = await response
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .join();
+    return parseSpotify(html);
+  } finally {
+    client.close();
+  }
+}

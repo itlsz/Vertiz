@@ -8,6 +8,7 @@ import 'android.dart';
 import 'app_state.dart';
 import 'downloader.dart';
 import 'glyphs.dart';
+import 'sources.dart';
 import 'ticket.dart';
 import 'board.dart';
 import 'drawers.dart';
@@ -71,8 +72,16 @@ class _DownloadPageState extends State<DownloadPage> {
       _error = null;
       _loading = false;
     });
-    if (extractUrls(_links.text).length == 1) {
-      _timer = Timer(const Duration(milliseconds: 700), _preview);
+    final urls = extractUrls(_links.text);
+    // Los enlaces que solo pueden ser fotos cambian solos a esa pestaña.
+    if (!Platform.isAndroid &&
+        urls.length == 1 &&
+        looksLikePhotos(urls.single)) {
+      _choose(Choice.photos);
+    }
+    if (urls.length == 1 && widget.state.choice != Choice.photos) {
+      _timer
+ = Timer(const Duration(milliseconds: 700), _preview);
     }
   }
 
@@ -121,7 +130,10 @@ class _DownloadPageState extends State<DownloadPage> {
         ..clear()
         ..addAll(info?.entries.map((entry) => entry.url) ?? const []);
       final choice = widget.state.choice;
-      if (info != null && !info.offers(choice)) {
+      if (info != null && isSpotify(urls.single)) {
+        if (!choice.isAudio) widget.state.update(choice: Choice.mp3);
+      } else if (info != null && !info.offers(choice)) {
+
         // La calidad de siempre no está: se marca la mayor que sí.
         widget.state.update(
             choice: Choice.values
@@ -182,6 +194,7 @@ class _DownloadPageState extends State<DownloadPage> {
         Choice.flac => 'Sin pérdida',
         Choice.opus => 'Ligero',
         Choice.wav => 'Sin comprimir',
+        Choice.photos => 'Fotos y carruseles',
       };
 
   /// La mayor resolución del enlace: lo que se baja al elegir "Mejor".
@@ -243,8 +256,19 @@ class _DownloadPageState extends State<DownloadPage> {
                   value: running.progress, color: amber),
             ),
           const SizedBox(height: 12),
+          if (current == Choice.photos)
+            Ticket(
+              label: 'Fotos',
+              detail: 'Todas las del enlace',
+              weight: '',
+              share: null,
+              selected: true,
+              onTap: () {},
+            ),
           for (final choice in Choice.values)
-            if (choice.isAudio == current.isAudio &&
+            if (current != Choice.photos &&
+                choice != Choice.photos &&
+                choice.isAudio == current.isAudio &&
                 (current.isAudio ||
                     (info?.offers(choice) ?? common.contains(choice)) ||
                     (info == null && current == choice)))
@@ -312,7 +336,7 @@ class _DownloadPageState extends State<DownloadPage> {
     ];
     final qualities = [
         Perforated(
-          child: SegmentedButton<bool>(
+          child: SegmentedButton<int>(
             expandedInsets: EdgeInsets.zero,
             showSelectedIcon: false,
             style: SegmentedButton.styleFrom(
@@ -322,13 +346,21 @@ class _DownloadPageState extends State<DownloadPage> {
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(7)),
             ),
-            segments: const [
-              ButtonSegment(value: false, label: Text('VIDEO')),
-              ButtonSegment(value: true, label: Text('AUDIO')),
+            segments: [
+              const ButtonSegment(value: 0, label: Text('VIDEO')),
+              const ButtonSegment(value: 1, label: Text('AUDIO')),
+              // En Android todavía no hay motor de fotos.
+              if (!Platform.isAndroid)
+                const ButtonSegment(value: 2, label: Text('FOTOS')),
             ],
-            selected: {audio},
-            onSelectionChanged: (value) =>
-                _choose(value.first ? Choice.mp3 : Choice.p1080),
+            selected: {
+              widget.state.choice == Choice.photos ? 2 : (audio ? 1 : 0)
+            },
+            onSelectionChanged: (value) {
+              _choose(const [Choice.p1080, Choice.mp3, Choice.photos]
+                  [value.first]);
+              _reset();
+            },
           ),
         ),
       const SizedBox(height: 12),

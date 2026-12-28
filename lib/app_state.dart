@@ -192,7 +192,8 @@ class AppState extends ChangeNotifier {
         'history': history,
         'thumbnails': thumbnails,
         'outputDir': outputDir,
-        'choice': choice.name,
+        // "Fotos" es de cada enlace, no la calidad de siempre.
+        'choice': (choice == Choice.photos ? Choice.p1080 : choice).name,
         'board': dark,
         'extras': [for (final extra in extras) extra.name],
         'tune': tune.toJson(),

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'android.dart';
+import 'sources.dart';
 
 /// Lo que se puede pedir: calidad de video o formato de audio.
 enum Choice {
@@ -19,12 +20,13 @@ enum Choice {
   m4a('M4A'),
   flac('FLAC'),
   opus('Opus'),
-  wav('WAV');
+  wav('WAV'),
+  photos('Fotos');
 
   const Choice(this.label, [this.height]);
   final String label;
   final int? height;
-  bool get isAudio => height == null && this != best;
+  bool get isAudio => height == null && this != best && this != photos;
 }
 
 /// Lo que se puede añadir a una descarga.
@@ -49,6 +51,7 @@ enum Extra {
 
   /// Si tiene sentido con lo elegido: sin subtítulos en audio, por ejemplo.
   bool appliesTo(Choice choice) => switch (this) {
+        _ when choice == Choice.photos => false,
         subtitles || autoSubs || embedSubs || mkv => !choice.isAudio,
         bitrate320 => choice == Choice.mp3,
         // WAV no admite imagen dentro.
@@ -278,6 +281,7 @@ List<String> buildArgs({
   Section? section,
   Set<Extra> extras = const {},
   Tune tune = const Tune(),
+  Song? song,
 }) {
   final expert = splitArgs(tune.expert);
   final blocked = blockedOption(expert);
@@ -324,6 +328,14 @@ List<String> buildArgs({
       '--audio-format', choice.name,
       '--audio-quality', has(Extra.bitrate320) ? '320K' : '0',
       '--embed-metadata',
+      // La canción se busca en YouTube, pero se guarda con sus datos.
+      if (song != null) ...[
+        '--parse-metadata', 'uploader:%(meta_artist)s',
+        '--replace-in-metadata', 'meta_artist', r'(?s)^.*$',
+        song.artist.replaceAll(r'\', r'\\'),
+        '--replace-in-metadata', 'title', r'(?s)^.*$',
+        song.title.replaceAll(r'\', r'\\'),
+      ],
     ] else ...[
       '-f', 'bv*+ba/b',
       '-S', '${limit}vcodec:h264,acodec:aac',
@@ -358,6 +370,28 @@ List<String> buildArgs({
     '--',
     url,
   ];
+}
+
+/// Los argumentos de gallery-dl, el motor de fotos.
+List<String> buildGalleryArgs({
+  required String url,
+  required String outputDir,
+  Tune tune = const Tune(),
+}) =>
+    [
+      '--config-ignore',
+      '--no-input',
+      '-d', outputDir,
+      ...tune.network,
+      if (tune.rate.trim().isNotEmpty) ...['--limit-rate', tune.rate.trim()],
+      '--',
+      url,
+    ];
+
+/// Archivo que anuncia gallery-dl; los que ya estaban empiezan por "# ".
+String? parseGalleryFile(String line) {
+  final path = (line.startsWith('# ') ? line.substring(2) : line).trim();
+  return path.isEmpty || path.startsWith('[') ? null : path;
 }
 
 /// Avance de 0 a 1 si [line] es una línea de progreso.
@@ -427,6 +461,13 @@ class Downloader {
     void Function(String)? onThumbnail,
   }) async {
     _cancelled = false;
+    if (choice == Choice.photos) return _photos(url, outputDir, tune);
+    Song? song;
+    if (isSpotify(url)) {
+      song = await _song(url);
+      // De Spotify solo sale audio.
+      if (!choice.isAudio) choice = Choice.mp3;
+    }
     String? path;
     var error = '';
     void onLine(String line) {
@@ -442,7 +483,8 @@ class Downloader {
     }
 
     List<String> args(String? ffmpegDir) => buildArgs(
-          url: url,
+          url: song?.search ?? url,
+          song: song,
           choice: choice,
           outputDir: outputDir,
           ffmpegDir: ffmpegDir,
@@ -469,6 +511,75 @@ class Downloader {
     if (code != 0 || file == null) {
       throw DownloadException(
           error.isEmpty ? 'No se pudo descargar (código $code).' : error);
+    }
+    return file;
+  }
+
+  Future<Song> _song(String url) async {
+    final Song? song;
+    try {
+      song = await fetchSpotify(url);
+    } on IOException {
+      throw DownloadException('No se pudo consultar Spotify.');
+    }
+    if (song == null) {
+      throw DownloadException(
+          'De Spotify, por ahora, solo canciones sueltas.');
+    }
+    return song;
+  }
+
+  /// Fotos, carruseles y stories, con gallery-dl.
+  Future<String?> _photos(String url, String outputDir, Tune tune) async {
+    if (!Platform.isWindows && !Platform.isMacOS) {
+      throw DownloadException(
+          'Las fotos solo se descargan en Windows y Mac por ahora.');
+    }
+    if (needsSession(url) && tune.cookies.isEmpty) {
+      throw DownloadException(
+          'Las stories piden tu sesión: abre el cajón Red y elige tu navegador.');
+    }
+    final tool = findTool('gallery-dl');
+    if (tool == null) {
+      throw DownloadException(
+          'Falta gallery-dl. Instálalo y abre Vertiz de nuevo.');
+    }
+    Directory(outputDir).createSync(recursive: true);
+    final process = await Process.start(
+      tool,
+      buildGalleryArgs(url: url, outputDir: outputDir, tune: tune),
+      environment: {
+        'PATH': toolFolders().join(Platform.isWindows ? ';' : ':'),
+        'PYTHONIOENCODING': 'utf-8',
+      },
+    );
+    _process = process;
+    if (_cancelled) cancel();
+
+    Stream<String> lines(Stream<List<int>> stream) => stream
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .transform(const LineSplitter());
+
+    String? first;
+    var error = '';
+    final out = lines(process.stdout)
+        .forEach((line) => first ??= parseGalleryFile(line));
+    final err = lines(process.stderr).forEach((line) {
+      // Sus avisos son como "[instagram][error] ...".
+      if (line.contains('[error]')) {
+        error = line.substring(line.indexOf('[error]') + 7).trim();
+      }
+    });
+    final code = await process.exitCode;
+    await Future.wait([out, err]);
+    _process = null;
+
+    if (_cancelled) return null;
+    final file = first;
+    if (file == null) {
+      throw DownloadException(error.isNotEmpty
+          ? error
+          : 'No se encontraron fotos en ese enlace (código $code).');
     }
     return file;
   }
@@ -518,7 +629,16 @@ class Downloader {
   /// Consulta los datos de [url] sin descargar nada.
   Future<MediaInfo> probe(String url,
       {bool playlist = false, Tune tune = const Tune()}) async {
-    final args = [
+    if (isSpotify(url)) {
+      final song = await _song(url);
+      return MediaInfo(
+        title: song.title,
+        uploader: '${song.artist} · se busca en YouTube',
+        thumbnail: song.cover,
+      );
+    }
+    final args
+ = [
       ...tune.network,
       '--ignore-config',
       '--encoding', 'utf-8',

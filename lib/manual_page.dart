@@ -26,6 +26,27 @@ class ManualPage extends StatelessWidget {
       ]
     ),
     (
+      'FOTOS Y SPOTIFY',
+      [
+        (
+          'Fotos',
+          'La pestaña Fotos baja fotos y carruseles de TikTok, Instagram y '
+              'otros sitios. Solo en Windows y Mac, con gallery-dl instalado.'
+        ),
+        (
+          'Stories',
+          'Pega instagram.com/stories/usuario y elige tu navegador en el cajón '
+              'Red. Instagram puede limitar cuentas que descargan mucho.'
+        ),
+        (
+          'Spotify',
+          'Su audio está protegido. Vertiz lee el título y el artista, busca la '
+              'canción en YouTube y la guarda con esos datos: puede salir otra '
+              'versión. Solo canciones sueltas.'
+        ),
+      ]
+    ),
+    (
       'VIDEO',
       [
         ('Formato', 'Archivo MP4 con su sonido.'),

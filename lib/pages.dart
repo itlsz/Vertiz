@@ -355,6 +355,12 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _quality() {
     final state = widget.state;
+    if (state.choice == Choice.photos) {
+      return const _Panel(
+        title: 'CALIDAD DE SIEMPRE',
+        child: Text('Las fotos se bajan en su tamaño original.'),
+      );
+    }
     if (state.choice.isAudio) {
       return _Panel(
         title: 'FORMATO DE SIEMPRE',
