@@ -273,6 +273,16 @@ void main() {
         contains('Espera'));
   });
 
+  test('lee la tabla de WinGet', () {
+    expect(
+        parseWinget('Nombre     Id              Versión Disponible Origen\r\n'
+            '---------------------------------------\r\n'
+            'gallery-dl mikf.gallery-dl 1.32.8  1.32.23   winget\r\n'
+            'Otro       yt-dlp.yt-dlp.nightly 1 2 winget\r\n'),
+        ['gallery-dl']);
+    expect(parseWinget(''), isEmpty);
+  });
+
   test('lee lo que responde Homebrew', () {
     expect(
         parseBrew('{"formulae":[{"name":"ffmpeg","pinned":false},'

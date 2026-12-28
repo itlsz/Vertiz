@@ -41,17 +41,20 @@ Future<List<String>?> outdatedPrograms() async {
 }
 
 Future<List<String>> _outdatedWinget() async {
-  final outdated = <String>[];
-  // De uno en uno: WinGet no trabaja bien en paralelo.
-  for (final MapEntry(key: name, value: id) in _winget.entries) {
-    final result = await Process.run('winget', [
-      'list', '--id', id, '-e', //
-      '--upgrade-available', '--disable-interactivity',
-    ]);
-    // Sus textos cambian con el idioma; el nombre del programa no.
-    if ('${result.stdout}'.contains(id)) outdated.add(name);
-  }
-  return outdated;
+  // Se pide la lista entera: por nombre exacto, a algunos no los encuentra.
+  final result = await Process.run('winget',
+      ['list', '--upgrade-available', '--disable-interactivity']);
+  return parseWinget('${result.stdout}');
+}
+
+/// Los programas que salen en la tabla de WinGet. Sus títulos cambian con el
+/// idioma; los nombres de los programas no.
+List<String> parseWinget(String table) {
+  final words = table.split(RegExp(r'\s+')).toSet();
+  return [
+    for (final MapEntry(key: name, value: id) in _winget.entries)
+      if (words.contains(id)) name,
+  ];
 }
 
 Future<List<String>?> _outdatedBrew() async {
@@ -89,8 +92,9 @@ Future<bool> updatePrograms(List<String> programs) async {
     }
     var done = true;
     for (final name in programs) {
-      final result = await Process.run(
-          'winget', ['upgrade', '--id', _winget[name]!, '-e']);
+      // "install" también actualiza; "upgrade" no encuentra a algunos.
+      final result = await Process.run('winget',
+          ['install', '--id', _winget[name]!, '-e', '--disable-interactivity']);
       done = done && result.exitCode == 0;
     }
     return done;
