@@ -7,6 +7,7 @@ bool light = false;
 const ink = Color(0xFF111111);
 const amber = Color(0xFFFFB000);
 const sky = Color(0xFF6FD6FF);
+const laser = Color(0xFFE0301E);
 
 Color _pick(int dark, int bright) => Color(light ? bright : dark);
 

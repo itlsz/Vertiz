@@ -7,8 +7,8 @@ import 'android.dart';
 import 'app_state.dart';
 import 'board.dart';
 import 'downloader.dart';
-import 'drawers.dart';
 import 'glyphs.dart';
+import 'session_picker.dart';
 import 'sources.dart';
 import 'ticket.dart';
 import 'update.dart';
@@ -137,7 +137,8 @@ class QueuePage extends StatelessWidget {
                       ),
                       Text(
                         item.error ?? item.choice.label,
-                        maxLines: 3,
+                        // Un error se lee entero: dice qué hacer.
+                        maxLines: item.error == null ? 2 : 6,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                             color: cream.withValues(alpha: 0.6), fontSize: 12),

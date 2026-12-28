@@ -85,7 +85,7 @@ jobs:
           - `Vertiz-android.apk` (en pruebas, 64 bits): el motor va dentro. Firmado con clave de pruebas; para pasar a otra versión puede que debas desinstalar la anterior.
           - `Vertiz-mac.zip` (en pruebas): instala el motor con `brew install yt-dlp ffmpeg deno gallery-dl`. La app no está firmada.
 
-          Nuevo: en Android las descargas siguen al salir de la app, con una notificación de avance para cancelar. Corregido: el enlace ya no se borra al girar la pantalla. Fotos y stories (Windows y Mac) siguen sin probar.
+          Nuevo: un punto en Ajustes avisa cuando hay otra versión, y si Instagram pide tu sesión la eliges en la misma cola (Windows y Mac). Corregido: las listas ya no se bajan enteras sin mostrarlas, Reintentar usa los ajustes recién elegidos y, tras un enlace de fotos, vuelve lo que tenías elegido.
 
           El código es MIT. El APK incluye youtubedl-android y se distribuye bajo GPL-3.0; su código fuente está en esta misma etiqueta.
           NOTAS

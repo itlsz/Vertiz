@@ -52,6 +52,7 @@ class _VertizAppState extends State<VertizApp> {
     if (Android.shared.value != null) setState(() => _page = 0);
   }
 
+  static const _queue = 1, _settings = 3;
   static const _sections = [
     (Mark.departures, 'Salidas'),
     (Mark.queue, 'Cola'),
@@ -99,9 +100,9 @@ class _VertizAppState extends State<VertizApp> {
                 final wide = box.maxWidth >= 640;
                 final page = switch (_page) {
                   0 => DownloadPage(state, key: _download),
-                  1 => QueuePage(state),
+                  _queue => QueuePage(state),
                   2 => HistoryPage(state),
-                  3 => SettingsPage(state),
+                  _settings => SettingsPage(state),
                   _ => const ManualPage(),
                 };
                 return wide
@@ -143,10 +144,11 @@ class _VertizAppState extends State<VertizApp> {
         .where((item) =>
             item.status == Status.waiting || item.status == Status.running)
         .length;
+    final update = widget.state.newVersion != null;
     final buttons = [
       for (final (i, (icon, label)) in _sections.indexed)
         IconButton(
-          tooltip: i == 3 && widget.state.newVersion != null
+          tooltip: i == _settings && update
               ? '$label: hay una versión nueva'
               : label,
           color: cream,
@@ -157,11 +159,11 @@ class _VertizAppState extends State<VertizApp> {
           ),
           onPressed: () => setState(() => _page = i),
           icon: Badge(
-            isLabelVisible: (i == 1 && pending > 0) ||
-                (i == 3 && widget.state.newVersion != null),
+            isLabelVisible:
+                (i == _queue && pending > 0) || (i == _settings && update),
             // En Ajustes es solo un punto: hay una versión nueva.
-            label: i == 1 ? Text('$pending') : null,
-            backgroundColor: const Color(0xFFE0301E),
+            label: i == _queue ? Text('$pending') : null,
+            backgroundColor: laser,
             textColor: Colors.white,
             child: Glyph(icon),
           ),

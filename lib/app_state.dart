@@ -64,7 +64,6 @@ class AppState extends ChangeNotifier {
     Android.progress(title, percent, waiting);
   }
 
-
   final Downloader downloader;
 
   /// Dónde se guardan historial y ajustes; null no guarda nada.

@@ -35,22 +35,10 @@ android {
         versionName = flutter.versionName
     }
 
-    // La clave propia llega por variables de entorno, nunca por el repositorio.
-    val keystore = System.getenv("VERTIZ_KEYSTORE")
-    if (!keystore.isNullOrEmpty()) {
-        signingConfigs.create("vertiz") {
-            storeFile = file(keystore)
-            storePassword = System.getenv("VERTIZ_KEYSTORE_PASSWORD")
-            keyAlias = "vertiz"
-            keyPassword = System.getenv("VERTIZ_KEYSTORE_PASSWORD")
-        }
-    }
-
     buildTypes {
         release {
-            // Sin clave propia se firma con la de pruebas: cada versión habría
-            // que instalarla desinstalando la anterior.
-            signingConfig = signingConfigs.findByName("vertiz") ?: signingConfigs.getByName("debug")
+            // Firmado con la clave de pruebas: sirve para probar, no para una tienda.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 }

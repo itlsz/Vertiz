@@ -243,7 +243,6 @@ class LinkTicket extends StatefulWidget {
 class _LinkTicketState extends State<LinkTicket>
     with SingleTickerProviderStateMixin {
   static const _side = 96.0;
-  static const _laser = Color(0xFFE0301E);
 
   late final _scan = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1300));
@@ -330,10 +329,10 @@ class _LinkTicketState extends State<LinkTicket>
                         child: Container(
                           width: 4,
                           decoration: const BoxDecoration(
-                            color: _laser,
+                            color: laser,
                             boxShadow: [
                               BoxShadow(
-                                  color: _laser,
+                                  color: laser,
                                   blurRadius: 18,
                                   spreadRadius: 4),
                             ],

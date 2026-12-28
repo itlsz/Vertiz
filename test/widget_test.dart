@@ -276,7 +276,7 @@ void main() {
         buildGalleryArgs(
             url: 'https://www.instagram.com/p/a/', outputDir: 'x', tune: tune),
         containsAllInOrder(['--cookies-from-browser', 'edge/.instagram.com']));
-    expect(tune.withSession(cookieFile: 'c.txt').network,
+    expect(tune.withSession(cookieFile: 'c.txt').network(),
         ['--cookies', 'c.txt']);
   });
 

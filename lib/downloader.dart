@@ -119,9 +119,14 @@ class Tune {
       };
 
   /// Lo que también hace falta para consultar un enlace.
-  List<String> get network => [
+  /// Con [domain], del navegador solo se toman las cookies de ese sitio; eso
+  /// lo entiende gallery-dl, no yt-dlp.
+  List<String> network({String? domain}) => [
         if (proxy.trim().isNotEmpty) ...['--proxy', proxy.trim()],
-        if (cookies.isNotEmpty) ...['--cookies-from-browser', cookies],
+        if (cookies.isNotEmpty) ...[
+          '--cookies-from-browser',
+          domain == null ? cookies : '$cookies/$domain',
+        ],
         if (cookieFile.isNotEmpty) ...['--cookies', cookieFile],
       ];
 }
@@ -399,7 +404,7 @@ List<String> buildArgs({
     if (has(Extra.infoJson)) '--write-info-json',
     if (has(Extra.simpleNames)) '--restrict-filenames',
     if (has(Extra.liveStart)) '--live-from-start',
-    ...tune.network,
+    ...tune.network(),
     if (tune.rate.trim().isNotEmpty) ...['--limit-rate', tune.rate.trim()],
     // Al final, para que lo escrito a mano mande sobre lo demás.
     ...expert,
@@ -421,13 +426,7 @@ List<String> buildGalleryArgs({
       '-d', outputDir,
       // El archivo de cookies es de la persona: solo se lee.
       '-o', 'cookies-update=false',
-      if (tune.proxy.trim().isNotEmpty) ...['--proxy', tune.proxy.trim()],
-      // De Instagram solo se toman las cookies de Instagram.
-      if (tune.cookies.isNotEmpty) ...[
-        '--cookies-from-browser',
-        isInstagram(url) ? '${tune.cookies}/.instagram.com' : tune.cookies,
-      ],
-      if (tune.cookieFile.isNotEmpty) ...['--cookies', tune.cookieFile],
+      ...tune.network(domain: isInstagram(url) ? '.instagram.com' : null),
       if (tune.rate.trim().isNotEmpty) ...['--limit-rate', tune.rate.trim()],
       '--',
       url,
@@ -497,6 +496,9 @@ class DownloadException implements Exception {
   String toString() => message;
 }
 
+const _instagramSession =
+    'Instagram pide tu sesión. Elige dónde tienes abierta tu cuenta.';
+
 /// Explica en español los fallos más comunes; los demás pasan como vienen.
 DownloadException explain(String error, String url, Tune tune,
     {bool android = false}) {
@@ -521,7 +523,7 @@ DownloadException explain(String error, String url, Tune tune,
         tune.hasSession
             ? 'Instagram no aceptó tu sesión. Entra en instagram.com con ese '
                 'navegador y prueba otra vez.'
-            : 'Instagram pide tu sesión. Elige dónde tienes abierta tu cuenta.',
+            : _instagramSession,
         needsSession: true);
   }
   if (text.startsWith('unsupported url')) {
@@ -630,9 +632,7 @@ class Downloader {
           'Las fotos solo se descargan en Windows y Mac por ahora.');
     }
     if (needsSession(url) && !tune.hasSession) {
-      throw DownloadException(
-          'Las historias piden tu sesión. Elige dónde tienes abierta tu cuenta.',
-          needsSession: true);
+      throw DownloadException(_instagramSession, needsSession: true);
     }
     final tool = findTool('gallery-dl');
     if (tool == null) {
@@ -734,7 +734,7 @@ class Downloader {
     }
     final args
  = [
-      ...tune.network,
+      ...tune.network(),
       '--ignore-config',
       '--encoding', 'utf-8',
       '--flat-playlist',

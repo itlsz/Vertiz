@@ -118,7 +118,7 @@ class MainActivity : FlutterActivity() {
                 result.success(null)
             }
             "browse" -> {
-                browse(call.argument("url")!!)
+                launch(Intent(Intent.ACTION_VIEW, Uri.parse(call.argument("url")!!)))
                 result.success(null)
             }
             else -> result.notImplemented()
@@ -173,21 +173,16 @@ class MainActivity : FlutterActivity() {
             val view = Intent(Intent.ACTION_VIEW)
                 .setDataAndType(uri, contentResolver.getType(uri))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            try {
-                startActivity(view)
-            } catch (e: ActivityNotFoundException) {
-                android.util.Log.w("Vertiz", "Nada puede abrir $path", e)
-            }
+            launch(view)
         }
     }
 
-    private fun browse(url: String) {
+    /** Abre [view] en la app que corresponda, si hay alguna. */
+    private fun launch(view: Intent) {
         try {
-            startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
+            startActivity(view)
         } catch (e: ActivityNotFoundException) {
-            android.util.Log.w("Vertiz", "No hay navegador para abrir $url", e)
+            android.util.Log.w("Vertiz", "Nada puede abrir ${view.data}", e)
         }
     }
 
