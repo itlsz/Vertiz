@@ -79,13 +79,25 @@ jobs:
           VERSION: ${{ github.ref_name }}
         run: |
           cat > notas.md <<'NOTAS'
-          **Vertiz: video y audio, en tu equipo.**
+          ## Novedades
 
-          - `Vertiz-windows.zip`: descomprime y abre `Vertiz.exe`. Antes instala el motor: `winget install yt-dlp.yt-dlp` y, para fotos, `winget install mikf.gallery-dl`
-          - `Vertiz-android.apk` (en pruebas, 64 bits): el motor va dentro. Firmado con clave de pruebas; para pasar a otra versión puede que debas desinstalar la anterior.
-          - `Vertiz-mac.zip` (en pruebas): instala el motor con `brew install yt-dlp ffmpeg deno gallery-dl`. La app no está firmada.
+          - **Actualizaciones:** un punto en Ajustes avisa cuando hay una versión nueva de Vertiz o de su motor, que se actualiza desde ahí.
+          - **Instagram:** la sesión se elige en Ajustes o en el mismo aviso. En Android se entra desde la app, para videos e historias en video.
+          - **Carpeta:** se elige con un botón.
+          - **Preferencias:** la calidad de video y el formato de audio se recuerdan por separado.
 
-          Nuevo: un punto en Ajustes avisa cuando hay otra versión de Vertiz o de su motor, y desde ahí se actualiza todo. La carpeta se elige con un botón, y se recuerdan la calidad de video y el formato de audio. Si Instagram pide tu sesión, la eliges en la misma cola (Windows y Mac). Corregido: las listas ya no se bajan enteras sin mostrarlas y Reintentar usa los ajustes recién elegidos.
+          ## Correcciones
+
+          - Las listas y los perfiles ya no se descargan enteros sin mostrarlos antes.
+          - Reintentar usa los ajustes recién elegidos.
+          - La cola sigue aunque una descarga falle de forma inesperada.
+          - Los errores más comunes se explican en español.
+
+          ## Instalación
+
+          - **Windows** (`Vertiz-windows.zip`): instala el motor con `winget install yt-dlp.yt-dlp` y, para fotos, `winget install mikf.gallery-dl`. Descomprime y abre `Vertiz.exe`.
+          - **Android** (`Vertiz-android.apk`, 64 bits): el motor va incluido. Si no se instala sobre la versión anterior, desinstala esa primero.
+          - **Mac** (`Vertiz-mac.zip`): instala el motor con `brew install yt-dlp ffmpeg deno gallery-dl`. La app no está firmada: la primera vez, ábrela desde Ajustes del Sistema, Privacidad y seguridad.
 
           El código es MIT. El APK incluye youtubedl-android y se distribuye bajo GPL-3.0; su código fuente está en esta misma etiqueta.
           NOTAS
