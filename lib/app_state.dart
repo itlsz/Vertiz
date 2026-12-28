@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'android.dart';
 import 'downloader.dart';
+import 'engine.dart';
 import 'sources.dart';
 import 'update.dart';
 
@@ -75,7 +76,15 @@ class AppState extends ChangeNotifier {
   /// Miniatura de cada archivo del historial.
   final thumbnails = <String, String>{};
   String outputDir = defaultOutputDir();
-  Choice choice = Choice.p1080;
+
+  /// La calidad y el formato de siempre, y con cuál de los dos se empieza.
+  Choice video = Choice.p1080;
+  Choice audio = Choice.mp3;
+  bool _audioFirst = false;
+  Choice get usual => _audioFirst ? audio : video;
+
+  /// Lo elegido para el enlace actual: puede no ser lo de siempre.
+  late Choice choice = usual;
   bool dark = true;
 
   /// Lo marcado en los cajones.
@@ -96,19 +105,44 @@ class AppState extends ChangeNotifier {
     return latest != null && isNewer(latest) ? latest : null;
   }
 
-  /// Pregunta si hay una versión nueva, como mucho una vez al día.
-  Future<void> checkUpdate(
-      {Future<String?> Function() fetch = fetchLatest, DateTime? now}) async {
+  /// Los programas del motor que tienen una versión nueva.
+  List<String> engineUpdates = const [];
+
+  bool get hasNews => newVersion != null || engineUpdates.isNotEmpty;
+
+  /// Pregunta si hay versiones nuevas, como mucho una vez al día.
+  Future<void> checkUpdates({
+    Future<String?> Function() app = fetchLatest,
+    Future<List<String>?> Function() engine = outdatedPrograms,
+    DateTime? now,
+  }) async {
     final today = now ?? DateTime.now();
     final last = _checked;
     if (last != null && today.difference(last).abs().inHours < 24) return;
-    final latest = await fetch();
-    // Sin internet se vuelve a intentar la próxima vez.
-    if (latest == null) return;
-    _latest = latest;
-    _checked = today;
+    final (latest, outdated) = await (app(), engine()).wait;
+    _latest = latest ?? _latest;
+    engineUpdates = outdated ?? engineUpdates;
+    // Si algo no se pudo saber, se vuelve a intentar la próxima vez.
+    if (latest != null && outdated != null) _checked = today;
     _save();
     notifyListeners();
+  }
+
+  /// Pone al día el motor y devuelve cómo fue, para mostrarlo.
+  Future<String> updateEngine({
+    Future<List<String>?> Function() check = outdatedPrograms,
+    Future<bool> Function(List<String>) update = updatePrograms,
+  }) async {
+    if (_working) return 'Espera a que termine la descarga en curso.';
+    final outdated = await check();
+    if (outdated == null) return 'No se pudo consultar si hay algo nuevo.';
+    final done = outdated.isEmpty || await update(outdated);
+    engineUpdates = done ? const [] : outdated;
+    _save();
+    notifyListeners();
+    if (outdated.isEmpty) return 'El motor está al día.';
+    final names = outdated.join(', ');
+    return done ? 'Actualizado: $names.' : 'No se pudo actualizar: $names.';
   }
 
   /// Para Instagram manda la sesión que se eligió para él; si no hay, la
@@ -257,12 +291,34 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void update({String? outputDir, Choice? choice, bool? dark}) {
-    final folder = outputDir?.trim();
-    if (folder != null && folder.isNotEmpty) this.outputDir = folder;
-    this.choice = choice ?? this.choice;
+  void update({String? outputDir, bool? dark}) {
+    this.outputDir = outputDir ?? this.outputDir;
     this.dark = dark ?? this.dark;
     _save();
+    notifyListeners();
+  }
+
+  /// Guarda [value] como la calidad o el formato de siempre.
+  void prefer(Choice value) {
+    value.isAudio ? audio = value : video = value;
+    if (choice != Choice.photos && choice.isAudio == value.isAudio) {
+      choice = value;
+    }
+    _save();
+    notifyListeners();
+  }
+
+  /// Lo que se elige a mano. "Fotos" es de cada enlace y no se guarda.
+  void choose(Choice value) {
+    choice = value;
+    if (value == Choice.photos) return notifyListeners();
+    _audioFirst = value.isAudio;
+    prefer(value);
+  }
+
+  /// Lo que pide un enlace concreto, sin cambiar lo de siempre.
+  void adapt(Choice value) {
+    choice = value;
     notifyListeners();
   }
 
@@ -275,13 +331,19 @@ class AppState extends ChangeNotifier {
       thumbnails.addAll(
           (data['thumbnails'] as Map?)?.cast<String, String>() ?? const {});
       outputDir = data['outputDir'] as String;
-      choice = Choice.values.byName(data['choice'] as String);
+      video = Choice.values.byName(data['video'] as String? ?? video.name);
+      audio = Choice.values.byName(data['audio'] as String? ?? audio.name);
+      // Hasta la 0.3.0 solo se guardaba esta.
+      final last = Choice.values.byName(data['choice'] as String);
+      _audioFirst = last.isAudio;
+      last.isAudio ? audio = last : video = last;
       dark = data['board'] as bool? ?? true;
       tune = Tune.fromJson(
           (data['tune'] as Map?)?.cast<String, dynamic>() ?? const {});
       _instagram = Tune.fromJson(
           (data['instagram'] as Map?)?.cast<String, dynamic>() ?? const {});
       _latest = data['latest'] as String?;
+      engineUpdates = (data['engine'] as List?)?.cast<String>() ?? const [];
       _checked = DateTime.tryParse(data['checked'] as String? ?? '');
       extras.addAll(((data['extras'] as List?) ?? const [])
           .map((name) => Extra.values.byName(name as String)));
@@ -300,13 +362,15 @@ class AppState extends ChangeNotifier {
         'history': history,
         'thumbnails': thumbnails,
         'outputDir': outputDir,
-        // "Fotos" es de cada enlace, no la calidad de siempre.
-        'choice': (choice == Choice.photos ? Choice.p1080 : choice).name,
+        'choice': usual.name,
+        'video': video.name,
+        'audio': audio.name,
         'board': dark,
         'extras': [for (final extra in extras) extra.name],
         'tune': tune.toJson(),
         'instagram': _instagram.toJson(),
         'latest': _latest,
+        'engine': engineUpdates,
         'checked': _checked?.toIso8601String(),
       }));
     } on IOException catch (e) {

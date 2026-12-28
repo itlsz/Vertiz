@@ -20,7 +20,7 @@ class ManualPage extends StatelessWidget {
         (
           'Muchos más',
           'El motor, yt-dlp, reconoce más de mil sitios. Si uno cambia, puede '
-              'fallar hasta que actualices yt-dlp en Ajustes.'
+              'fallar hasta que actualices el motor en Ajustes.'
         ),
         ('Solo contenido público', 'Lo que puedas ver. En el computador, el cajón Red permite usar tu sesión.'),
       ]

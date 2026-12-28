@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +8,7 @@ import 'android.dart';
 import 'app_state.dart';
 import 'board.dart';
 import 'downloader.dart';
+import 'engine.dart';
 import 'glyphs.dart';
 import 'session_picker.dart';
 import 'sources.dart';
@@ -319,9 +321,11 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  late final _folder = TextEditingController(text: widget.state.outputDir);
   String? _message;
   bool _updating = false;
+
+  static const _badFolder =
+      'No se puede guardar en esa carpeta. Elige otra, por ejemplo en Descargas.';
 
   /// De menor a mayor, para la perilla.
   static const _qualities = [
@@ -336,40 +340,12 @@ class _SettingsPageState extends State<SettingsPage> {
     Choice.best,
   ];
 
-  @override
-  void dispose() {
-    _folder.dispose();
-    super.dispose();
-  }
-
   Future<void> _updateEngine() async {
     setState(() {
       _updating = true;
-      _message = 'Actualizando yt-dlp…';
+      _message = 'Buscando y actualizando…';
     });
-    String message;
-    try {
-      if (Platform.isAndroid) {
-        final updated = await Android.update();
-        if (!mounted) return;
-        setState(() {
-          _updating = false;
-          _message = updated ? 'yt-dlp actualizado.' : 'Ya estaba al día.';
-        });
-        return;
-      }
-      final result = Platform.isWindows
-          ? await Process.run('winget', ['upgrade', '--id', 'yt-dlp.yt-dlp', '-e'])
-          : await Process.run(
-              findTool('brew') ?? 'brew', ['upgrade', 'yt-dlp']);
-      message = result.exitCode == 0
-          ? 'yt-dlp actualizado.'
-          : 'No había una versión nueva, o no se pudo actualizar.';
-    } on PlatformException catch (e) {
-      message = 'No se pudo actualizar: ${e.message}';
-    } on ProcessException catch (e) {
-      message = 'No se pudo actualizar: ${e.message}';
-    }
+    final message = await widget.state.updateEngine();
     if (!mounted) return;
     setState(() {
       _updating = false;
@@ -377,92 +353,126 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
-  /// Qué versión es esta y, si hay otra, el botón para ir por ella.
-  Widget _version() {
-    final latest = widget.state.newVersion;
-    return _Panel(
-      child: Row(
+  Future<void> _pickFolder() async {
+    String? message;
+    try {
+      final folder = await getDirectoryPath();
+      if (folder == null) return;
+      // Se prueba antes: Android, por ejemplo, no deja escribir en cualquiera.
+      File([folder, '.vertiz.tmp'].join(Platform.pathSeparator))
+        ..createSync()
+        ..deleteSync();
+      widget.state.update(outputDir: folder);
+    } on IOException {
+      message = _badFolder;
+    } on PlatformException {
+      message = _badFolder;
+    }
+    if (mounted) setState(() => _message = message);
+  }
+
+  /// Una fila con lo que hay, la novedad si existe y su botón.
+  Widget _row(String text, {String? news, String? action, VoidCallback? onTap}) =>
+      Row(
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Versión $appVersion'),
-                if (latest != null)
-                  Text('Hay una nueva: $latest',
+                Text(text),
+                if (news != null)
+                  Text(news,
                       style:
                           TextStyle(color: gold, fontWeight: FontWeight.bold)),
               ],
             ),
           ),
-          if (latest != null)
+          if (action != null) ...[
+            const SizedBox(width: 10),
             FilledButton(
               style: FilledButton.styleFrom(
                   backgroundColor: amber, foregroundColor: ink),
-              onPressed: openReleases,
-              child: const Text('Actualizar'),
+              onPressed: onTap,
+              child: Text(action),
             ),
+          ],
         ],
+      );
+
+  Widget _version() {
+    final latest = widget.state.newVersion;
+    return _Panel(
+      title: 'VERTIZ',
+      child: _row(
+        'Versión $appVersion',
+        news: latest == null ? null : 'Hay una nueva: $latest',
+        action: latest == null ? null : 'Actualizar',
+        onTap: openReleases,
+      ),
+    );
+  }
+
+  Widget _engine() {
+    final updates = widget.state.engineUpdates;
+    return _Panel(
+      title: 'MOTOR',
+      child: _row(
+        enginePrograms.join(', '),
+        news: updates.isEmpty ? null : 'Hay nuevo: ${updates.join(', ')}',
+        action: updates.isEmpty ? 'Buscar' : 'Actualizar',
+        onTap: _updating ? null : _updateEngine,
       ),
     );
   }
 
   Widget _quality() {
     final state = widget.state;
-    if (state.choice == Choice.photos) {
-      return const _Panel(
-        title: 'CALIDAD DE SIEMPRE',
-        child: Text('Las fotos se bajan en su tamaño original.'),
-      );
-    }
-    if (state.choice.isAudio) {
-      return _Panel(
-        title: 'FORMATO DE SIEMPRE',
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final choice in Choice.values.where((c) => c.isAudio))
-              Padding(
-                padding: EdgeInsets.zero,
-                child: ChoiceChip(
-                  label: Text(choice.label),
-                  selected: state.choice == choice,
-                  showCheckmark: false,
-                  selectedColor: amber,
-                  backgroundColor: tile,
-                  labelStyle: TextStyle(
-                      color: state.choice == choice ? ink : cream),
-                  onSelected: (_) => state.update(choice: choice),
-                ),
-              ),
-          ],
-        ),
-      );
-    }
     return _Panel(
-      title: 'CALIDAD DE SIEMPRE',
+      title: 'CALIDAD DE VIDEO',
       child: Column(
         children: [
           Text(
-            state.choice == Choice.best ? 'Mejor' : state.choice.label,
+            state.video == Choice.best ? 'Mejor' : state.video.label,
             style: TextStyle(
                 color: gold, fontSize: 30, fontWeight: FontWeight.bold),
           ),
           Slider(
-            value: _qualities.indexOf(state.choice).toDouble(),
+            value: _qualities.indexOf(state.video).toDouble(),
             max: _qualities.length - 1,
             divisions: _qualities.length - 1,
             activeColor: amber,
             inactiveColor: tile,
             thumbColor: ivory,
-            onChanged: (value) =>
-                state.update(choice: _qualities[value.round()]),
+            onChanged: (value) => state.prefer(_qualities[value.round()]),
           ),
           const Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [Text('144p'), Text('Mejor')],
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _format() {
+    final state = widget.state;
+    return _Panel(
+      title: 'FORMATO DE AUDIO',
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final choice in Choice.values.where((c) => c.isAudio))
+            ChoiceChip(
+              label: Text(choice.label),
+              selected: state.audio == choice,
+              showCheckmark: false,
+              selectedColor: amber,
+              backgroundColor: tile,
+              labelStyle:
+                  TextStyle(color: state.audio == choice ? ink : cream),
+              onSelected: (_) => state.prefer(choice),
+            ),
         ],
       ),
     );
@@ -493,14 +503,14 @@ class _SettingsPageState extends State<SettingsPage> {
         children: [
           _version(),
           _quality(),
+          _format(),
           Row(
             children: [
               Expanded(
                 child: _switch(
                   'VIDEO',
-                  !state.choice.isAudio,
-                  (video) => state.update(
-                      choice: video ? Choice.p1080 : Choice.mp3),
+                  !state.usual.isAudio,
+                  (video) => state.choose(video ? state.video : state.audio),
                 ),
               ),
               const SizedBox(width: 10),
@@ -512,24 +522,9 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           _Panel(
             title: 'GUARDAR EN',
-            child: TextField(
-              controller: _folder,
-              onChanged: (value) => state.update(outputDir: value),
-              style: TextStyle(color: cream),
-              cursorColor: amber,
-              decoration: const InputDecoration(
-                isDense: true,
-                border: InputBorder.none,
-              ),
-            ),
+            child: _row(state.outputDir, action: 'Cambiar', onTap: _pickFolder),
           ),
-          Perforated(
-            child: TextButton.icon(
-              onPressed: _updating ? null : _updateEngine,
-              icon: const Glyph(Mark.retry),
-              label: const Text('Actualizar yt-dlp'),
-            ),
-          ),
+          _engine(),
           if (_message != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),

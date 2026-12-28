@@ -71,9 +71,11 @@ abstract final class Android {
   static Future<void> cancel(String id) =>
       _channel.invokeMethod('cancel', {'id': id});
 
-  /// Actualiza yt-dlp. Devuelve false si ya estaba al día.
-  static Future<bool> update() async =>
-      await _channel.invokeMethod<String>('update') == 'DONE';
+  static Future<void> update() => _channel.invokeMethod('update');
+
+  /// La versión de yt-dlp en uso.
+  static Future<String?> engineVersion() =>
+      _channel.invokeMethod('engineVersion');
 
   static Future<void> open(String path) =>
       _channel.invokeMethod('open', {'path': path});

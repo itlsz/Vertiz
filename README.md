@@ -8,7 +8,7 @@
 <p><picture><source media="(max-width: 600px)" srcset="docs/n4-sitios-m.svg"><img src="docs/n4-sitios.svg" width="100%" alt="YouTube Video hasta 4K listas y recortes. TikTok Sin marca de agua, y fotos. Instagram Reels, fotos y stories. Facebook Videos y reels. X / Twitter Publicaciones con video. Reddit Publicaciones con video. SoundCloud Audio con carátula. Y más Twitch, Vimeo, Dailymotion..."></picture></p>
 <p><sub>También reconoce sitios para adultos (+18) como Pornhub, XVideos y xHamster, gracias a yt-dlp; sin probar en Vertiz.</sub></p>
 <p><picture><source media="(max-width: 600px)" srcset="docs/n4-t-instalar-m.svg"><img src="docs/n4-t-instalar.svg" width="100%" alt="Instalar"></picture></p>
-<p><picture><source media="(max-width: 600px)" srcset="docs/n4-inst-windows-m.svg"><img src="docs/n4-inst-windows.svg" width="100%" alt="Windows · 1 Baja el zip y descomprímelo. 2 Instala el motor con las líneas de abajo. 3 Abre vertiz.exe y pega tu enlace"></picture></p>
+<p><picture><source media="(max-width: 600px)" srcset="docs/n4-inst-windows-m.svg"><img src="docs/n4-inst-windows.svg" width="100%" alt="Windows · 1 Baja el zip y descomprímelo. 2 Instala el motor con las líneas de abajo. 3 Abre Vertiz.exe y pega tu enlace"></picture></p>
 <pre><code>winget install yt-dlp.yt-dlp
 winget install mikf.gallery-dl</code></pre>
 <p><picture><source media="(max-width: 600px)" srcset="docs/n4-inst-android-m.svg"><img src="docs/n4-inst-android.svg" width="100%" alt="Android · 1 Baja el APK en tu teléfono. 2 Permite instalar apps desconocidas. 3 Comparte un enlace con Vertiz"></picture></p>

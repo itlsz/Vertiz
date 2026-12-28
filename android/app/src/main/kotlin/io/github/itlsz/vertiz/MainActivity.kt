@@ -100,6 +100,10 @@ class MainActivity : FlutterActivity() {
                 result.success(null)
             }
             "update" -> background(result) { update() }
+            "engineVersion" -> background(result) {
+                prepare()
+                YoutubeDL.getInstance().version(applicationContext)
+            }
             "progress" -> {
                 DownloadService.show(
                     applicationContext,

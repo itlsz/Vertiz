@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vertiz/app_state.dart';
 import 'package:vertiz/downloader.dart';
+import 'package:vertiz/engine.dart';
 import 'package:vertiz/sources.dart';
 import 'package:vertiz/main.dart';
 import 'package:vertiz/update.dart';
@@ -216,44 +217,123 @@ void main() {
         contains('version: $appVersion+'));
   });
 
-  test('consulta la versión una vez al día y la recuerda', () async {
+  test('busca novedades una vez al día y las recuerda', () async {
     final folder = Directory.systemTemp.createTempSync('vertiz');
     addTearDown(() => folder.deleteSync(recursive: true));
     final file = File('${folder.path}/datos.json');
     var asked = 0;
-    Future<String?> fetch() async {
+    Future<String?> app() async {
       asked++;
       return '99.0.0';
     }
 
+    Future<List<String>?> engine() async => ['ffmpeg'];
+
     final day = DateTime(2027, 1, 1, 12);
     final state = AppState(downloader: FakeDownloader(), file: file);
-    await state.checkUpdate(fetch: () async => null, now: day);
-    expect(state.newVersion, isNull);
-    await state.checkUpdate(fetch: fetch, now: day);
-    await state.checkUpdate(
-        fetch: fetch, now: day.add(const Duration(hours: 5)));
+    await state.checkUpdates(
+        app: () async => null, engine: () async => null, now: day);
+    expect(state.hasNews, isFalse);
+    await state.checkUpdates(app: app, engine: engine, now: day);
+    await state.checkUpdates(
+        app: app, engine: engine, now: day.add(const Duration(hours: 5)));
     expect((asked, state.newVersion), (1, '99.0.0'));
 
     final again = AppState(downloader: FakeDownloader(), file: file);
-    expect(again.newVersion, '99.0.0');
-    await again.checkUpdate(
-        fetch: fetch, now: day.add(const Duration(hours: 25)));
+    expect((again.newVersion, again.engineUpdates.single), ('99.0.0', 'ffmpeg'));
+    await again.checkUpdates(
+        app: app, engine: engine, now: day.add(const Duration(hours: 25)));
     expect(asked, 2);
   });
 
-  testWidgets('Ajustes muestra la versión y la nueva', (tester) async {
+  test('actualiza solo lo atrasado del motor', () async {
+    final state = AppState(downloader: FakeDownloader());
+    final updated = <String>[];
+    Future<bool> update(List<String> names) async {
+      updated.addAll(names);
+      return true;
+    }
+
+    expect(await state.updateEngine(check: () async => [], update: update),
+        'El motor está al día.');
+    expect(updated, isEmpty);
+    expect(
+        await state.updateEngine(
+            check: () async => ['deno'], update: (_) async => false),
+        contains('No se pudo'));
+    expect(state.engineUpdates, ['deno']);
+    await state.updateEngine(check: () async => ['deno'], update: update);
+    expect((updated.single, state.engineUpdates.isEmpty), ('deno', true));
+    expect(await state.updateEngine(check: () async => null, update: update),
+        contains('No se pudo consultar'));
+
+    // Cambiar el motor a media descarga la rompería.
+    state.add('https://x.co/1');
+    expect(await state.updateEngine(check: () async => ['deno'], update: update),
+        contains('Espera'));
+  });
+
+  test('lee lo que responde Homebrew', () {
+    expect(
+        parseBrew('{"formulae":[{"name":"ffmpeg","pinned":false},'
+            '{"name":"deno","pinned":true}],"casks":[]}'),
+        ['ffmpeg']);
+  });
+
+  testWidgets('Ajustes muestra la versión y lo nuevo', (tester) async {
     final state = AppState(downloader: FakeDownloader());
     await tester.pumpWidget(VertizApp(state));
     await tester.tap(find.byTooltip('Ajustes'));
     await tester.pumpAndSettle();
     expect(find.text('Versión $appVersion'), findsOneWidget);
     expect(find.text('Actualizar'), findsNothing);
-    await state.checkUpdate(fetch: () async => '99.0.0');
+    await state.checkUpdates(
+        app: () async => '99.0.0', engine: () async => const []);
     await tester.pumpAndSettle();
     expect(find.text('Hay una nueva: 99.0.0'), findsOneWidget);
     expect(find.text('Actualizar'), findsOneWidget);
     expect(find.byTooltip('Ajustes: hay una versión nueva'), findsOneWidget);
+  });
+
+  test('recuerda la calidad de video y el formato de audio', () {
+    final folder = Directory.systemTemp.createTempSync('vertiz');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final file = File('${folder.path}/datos.json');
+    AppState open() => AppState(downloader: FakeDownloader(), file: file);
+
+    open()
+      ..choose(Choice.p720)
+      ..choose(Choice.flac)
+      ..update(outputDir: '/otra')
+      // Lo que pide un enlace no cambia lo de siempre.
+      ..adapt(Choice.p360)
+      ..choose(Choice.photos);
+    final state = open();
+    expect((state.video, state.audio, state.choice),
+        (Choice.p720, Choice.flac, Choice.flac));
+    expect(state.outputDir, '/otra');
+    // Cambiar el video en Ajustes no quita el audio elegido.
+    state.prefer(Choice.p1440);
+    expect((state.video, state.choice), (Choice.p1440, Choice.flac));
+
+    file.writeAsStringSync(
+        '{"history":[],"outputDir":"/vieja","choice":"p480"}');
+    final old = open();
+    expect((old.video, old.audio, old.choice),
+        (Choice.p480, Choice.mp3, Choice.p480));
+  });
+
+  testWidgets('un video sin esa calidad no cambia la de siempre',
+      (tester) async {
+    final state = AppState(downloader: FakeDownloader());
+    await tester.pumpWidget(VertizApp(state));
+    await tester.enterText(find.byType(TextField).first, 'https://youtu.be/a');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect((state.choice, state.video), (Choice.p720, Choice.p1080));
+    await tester.enterText(find.byType(TextField).first, '');
+    await tester.pump();
+    expect(state.choice, Choice.p1080);
   });
 
   test('explica en español lo que pide Instagram', () {
@@ -364,7 +444,7 @@ void main() {
 
   testWidgets('tras un enlace de fotos vuelve a lo de antes', (tester) async {
     final state = AppState(downloader: FakeDownloader())
-      ..update(choice: Choice.mp3);
+      ..choose(Choice.mp3);
     await tester.pumpWidget(VertizApp(state));
     final field = find.byType(TextField).first;
     await tester.enterText(field, 'https://www.tiktok.com/@a/photo/1');

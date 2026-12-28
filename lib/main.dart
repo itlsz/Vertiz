@@ -17,7 +17,7 @@ Future<void> main() async {
   final state = AppState(file: AppState.defaultFile());
   runApp(VertizApp(state));
   // Sin esperar: la app abre igual aunque no haya internet.
-  unawaited(state.checkUpdate());
+  unawaited(state.checkUpdates());
 }
 
 class VertizApp extends StatefulWidget {
@@ -144,7 +144,7 @@ class _VertizAppState extends State<VertizApp> {
         .where((item) =>
             item.status == Status.waiting || item.status == Status.running)
         .length;
-    final update = widget.state.newVersion != null;
+    final update = widget.state.hasNews;
     final buttons = [
       for (final (i, (icon, label)) in _sections.indexed)
         IconButton(

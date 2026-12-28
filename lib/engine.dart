@@ -1,0 +1,102 @@
+/// Los programas que hacen el trabajo y cómo se ponen al día.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+
+import 'android.dart';
+import 'downloader.dart';
+import 'update.dart';
+
+/// Cada programa con su nombre en WinGet; en Homebrew se llama igual.
+const _winget = {
+  'yt-dlp': 'yt-dlp.yt-dlp',
+  'gallery-dl': 'mikf.gallery-dl',
+  'ffmpeg': 'yt-dlp.FFmpeg',
+  'deno': 'DenoLand.Deno',
+};
+
+/// Lo que se puede actualizar aparte. En Android lo demás viene con la app.
+List<String> get enginePrograms =>
+    Platform.isAndroid ? const ['yt-dlp'] : _winget.keys.toList();
+
+/// Los programas con una versión nueva. Null si no se pudo saber.
+Future<List<String>?> outdatedPrograms() async {
+  try {
+    if (Platform.isAndroid) {
+      final latest = await fetchTag('yt-dlp/yt-dlp');
+      if (latest == null) return null;
+      return [if (await Android.engineVersion() != latest) 'yt-dlp'];
+    }
+    return Platform.isWindows ? await _outdatedWinget() : await _outdatedBrew();
+  } on ProcessException {
+    return null;
+  } on PlatformException {
+    return null;
+  } on FormatException {
+    return null;
+  }
+}
+
+Future<List<String>> _outdatedWinget() async {
+  final outdated = <String>[];
+  // De uno en uno: WinGet no trabaja bien en paralelo.
+  for (final MapEntry(key: name, value: id) in _winget.entries) {
+    final result = await Process.run('winget', [
+      'list', '--id', id, '-e', //
+      '--upgrade-available', '--disable-interactivity',
+    ]);
+    // Sus textos cambian con el idioma; el nombre del programa no.
+    if ('${result.stdout}'.contains(id)) outdated.add(name);
+  }
+  return outdated;
+}
+
+Future<List<String>?> _outdatedBrew() async {
+  final brew = findTool('brew');
+  if (brew == null) return null;
+  final prefix = File(brew).parent.parent.path;
+  final installed = [
+    for (final name in enginePrograms)
+      if (Directory('$prefix/opt/$name').existsSync()) name,
+  ];
+  if (installed.isEmpty) return const [];
+  final result =
+      await Process.run(brew, ['outdated', '--json=v2', ...installed]);
+  // Su código de salida no sirve: también da error cuando sí hay atrasados.
+  return parseBrew('${result.stdout}');
+}
+
+/// Los nombres que da `brew outdated --json=v2`, sin los que se fijaron.
+List<String> parseBrew(String json) => [
+      for (final formula in (jsonDecode(json) as Map)['formulae'] as List)
+        if (formula['pinned'] != true) formula['name'] as String,
+    ];
+
+/// Actualiza [programs]. Devuelve false si alguno no se pudo.
+Future<bool> updatePrograms(List<String> programs) async {
+  try {
+    if (Platform.isAndroid) {
+      await Android.update();
+      return true;
+    }
+    if (!Platform.isWindows) {
+      final result = await Process.run(
+          findTool('brew') ?? 'brew', ['upgrade', ...programs]);
+      return result.exitCode == 0;
+    }
+    var done = true;
+    for (final name in programs) {
+      final result = await Process.run(
+          'winget', ['upgrade', '--id', _winget[name]!, '-e']);
+      done = done && result.exitCode == 0;
+    }
+    return done;
+  } on ProcessException {
+    return false;
+  } on PlatformException {
+    return false;
+  }
+}

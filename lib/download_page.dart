@@ -34,8 +34,8 @@ class _DownloadPageState extends State<DownloadPage> {
   int _request = 0;
   String? _error;
 
-  /// Lo que había elegido antes de que un enlace de fotos cambiara la pestaña.
-  Choice? _before;
+  /// Si lo marcado lo pidió el enlace y no la persona.
+  bool _adapted = false;
 
   @override
   void initState() {
@@ -80,18 +80,15 @@ class _DownloadPageState extends State<DownloadPage> {
     final photos = !Platform.isAndroid &&
         urls.length == 1 &&
         looksLikePhotos(urls.single);
-    final before = _before;
     if (photos && widget.state.choice != Choice.photos) {
-      _before = widget.state.choice;
-      _choose(Choice.photos);
-    } else if (!photos && before != null) {
-      // Y al quitar ese enlace vuelve lo de siempre.
-      _before = null;
-      _choose(before);
+      _adapt(Choice.photos);
+    } else if (!photos && _adapted) {
+      // Y con otro enlace vuelve lo de siempre.
+      _adapted = false;
+      widget.state.adapt(widget.state.usual);
     }
     if (urls.length == 1 && widget.state.choice != Choice.photos) {
-      _timer
- = Timer(const Duration(milliseconds: 700), _preview);
+      _timer = Timer(const Duration(milliseconds: 700), _preview);
     }
   }
 
@@ -121,8 +118,7 @@ class _DownloadPageState extends State<DownloadPage> {
     String? error;
     try {
       info = await widget.state.downloader
-          .probe(urls.single,
-          playlist: _playlist, tune: widget.state.tune);
+          .probe(urls.single, playlist: _playlist, tune: widget.state.tune);
     } on DownloadException catch (e) {
       error = e.message;
     } on PlatformException catch (e) {
@@ -141,14 +137,12 @@ class _DownloadPageState extends State<DownloadPage> {
         ..addAll(info?.entries.map((entry) => entry.url) ?? const []);
       final choice = widget.state.choice;
       if (info != null && isSpotify(urls.single)) {
-        if (!choice.isAudio) widget.state.update(choice: Choice.mp3);
+        if (!choice.isAudio) _adapt(widget.state.audio);
       } else if (info != null && !info.offers(choice)) {
-
         // La calidad de siempre no está: se marca la mayor que sí.
-        widget.state.update(
-            choice: Choice.values
-                .firstWhere((c) => c.height != null && info!.offers(c),
-                    orElse: () => Choice.best));
+        _adapt(Choice.values.firstWhere(
+            (c) => c.height != null && info!.offers(c),
+            orElse: () => Choice.best));
       }
     });
   }
@@ -208,7 +202,15 @@ class _DownloadPageState extends State<DownloadPage> {
     _reset();
   }
 
-  void _choose(Choice choice) => widget.state.update(choice: choice);
+  void _choose(Choice choice) {
+    _adapted = false;
+    widget.state.choose(choice);
+  }
+
+  void _adapt(Choice choice) {
+    _adapted = true;
+    widget.state.adapt(choice);
+  }
 
   static String _kind(Choice choice) => switch (choice) {
         Choice.best => 'La mayor',
@@ -387,9 +389,8 @@ class _DownloadPageState extends State<DownloadPage> {
               widget.state.choice == Choice.photos ? 2 : (audio ? 1 : 0)
             },
             onSelectionChanged: (value) {
-              _before = null;
-              _choose(const [Choice.p1080, Choice.mp3, Choice.photos]
-                  [value.first]);
+              final state = widget.state;
+              _choose([state.video, state.audio, Choice.photos][value.first]);
               _reset();
             },
           ),

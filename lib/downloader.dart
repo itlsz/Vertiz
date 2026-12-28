@@ -526,6 +526,11 @@ DownloadException explain(String error, String url, Tune tune,
             : _instagramSession,
         needsSession: true);
   }
+  if (isInstagram(url) && text.contains('could not be found')) {
+    return DownloadException(
+        'Instagram no encontró esa cuenta, o tu sesión está cerrada.',
+        needsSession: true);
+  }
   if (text.startsWith('unsupported url')) {
     return DownloadException(
         'Ese enlace no se reconoce aquí. Si no es de fotos, elige Video o Audio.');

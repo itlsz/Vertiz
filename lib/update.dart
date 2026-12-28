@@ -28,20 +28,23 @@ bool isNewer(String candidate, [String current = appVersion]) {
   return false;
 }
 
-/// La última versión publicada, como "0.4.0". Null si no se pudo saber.
-/// Solo se pide la página pública de GitHub: no se envía nada de la persona.
-Future<String?> fetchLatest() async {
+/// La última versión publicada de Vertiz, como "0.4.0".
+Future<String?> fetchLatest() async =>
+    (await fetchTag('itlsz/Vertiz'))?.replaceFirst('v', '');
+
+/// La etiqueta de la última versión de [repo]. Null si no se pudo saber.
+/// Solo se lee la página pública de GitHub: no se envía nada de la persona.
+Future<String?> fetchTag(String repo) async {
   final client = HttpClient()
     ..userAgent = 'Vertiz'
     ..connectionTimeout = const Duration(seconds: 15);
   try {
-    final request = await client.getUrl(
-        Uri.https('api.github.com', '/repos/itlsz/Vertiz/releases/latest'));
+    final request = await client
+        .getUrl(Uri.https('api.github.com', '/repos/$repo/releases/latest'));
     final response = await request.close();
     if (response.statusCode != 200) return null;
     final data = jsonDecode(await response.transform(utf8.decoder).join());
-    final tag = data is Map ? '${data['tag_name']}' : '';
-    return _numbers(tag)?.join('.');
+    return data is Map ? data['tag_name'] as String? : null;
   } on IOException {
     return null;
   } on FormatException {
