@@ -1,23 +1,38 @@
 <p align="center"><img src="docs/portada.svg" width="100%" alt="Vertiz. Video y audio, en tu equipo."></p>
 
+<p align="center"><a href="#instalar">Instalar</a> · <a href="#as%C3%AD-funciona">Cómo funciona</a> · <a href="#preguntas">Preguntas</a> · <a href="https://github.com/itlsz/Vertiz/issues">Avisar de un fallo</a></p>
+
 <p align="center">Para Windows. Android y macOS van en camino.<br>Versión 0.1, en desarrollo.</p>
 
 Pegas un enlace, eliges la calidad y el archivo queda **en tu equipo**. Sin páginas llenas de anuncios, sin crear cuentas y sin mandar tu enlace a un servidor de terceros.
 
 <p align="center"><img src="docs/pasos.svg" width="100%" alt="Pega el enlace, elige la calidad y descarga."></p>
 
-<img src="docs/ventana.png" width="100%" alt="La ventana de Vertiz: el enlace en un boleto, la vista del video a la izquierda y las calidades a la derecha.">
+## Así funciona
+
+<img src="docs/demo.svg" width="100%" alt="Demostración: se pega el enlace, se escanea y aparecen las calidades con su peso.">
+
+<sub>Ilustración animada; los pesos son de ejemplo.</sub>
 
 ## Lo que puedes hacer
 
-- **Ver antes de bajar:** miniatura, duración y el peso aproximado de cada calidad.
-- **Video de 144p a 4K**, en MP4 o MKV. Solo aparecen las calidades que tenga el enlace.
-- **Solo el audio:** MP3, M4A, FLAC, Opus o WAV.
-- **Subtítulos** en español e inglés, en archivo aparte o dentro del video.
-- **Extras:** carátula, capítulos, miniatura y quitar patrocinios en YouTube.
-- **Listas completas**, marcando los videos que quieras.
-- **Recortar** y bajar solo un tramo.
-- **Cola e historial**, con tema claro u oscuro.
+<img src="docs/funciones.svg" width="100%" alt="Video de 144p a 4K; audio en MP3, M4A, FLAC, Opus y WAV; subtítulos; carátula y capítulos; listas y recorte.">
+
+Además **ves la miniatura, la duración y el peso antes de bajar**, tienes cola e historial y eliges tema claro u oscuro.
+
+## La app
+
+<img src="docs/ventana.png" width="100%" alt="La ventana de Vertiz, lista para recibir un enlace.">
+
+
+## ¿Vertiz u otra forma?
+
+| | Vertiz | Páginas de descarga | yt-dlp en la consola |
+|---|:---:|:---:|:---:|
+| Sin anuncios | Sí | Casi nunca | Sí |
+| Sin escribir comandos | Sí | Sí | No |
+| Tu enlace no pasa por un intermediario | Sí | No | Sí |
+| Todas las opciones de yt-dlp | No | No | Sí |
 
 ## De dónde descarga
 
