@@ -220,6 +220,87 @@ class _Dashes extends CustomPainter {
       old.color != color || old.vertical != vertical;
 }
 
+const _side = 96.0;
+
+/// El lado que se corta del boleto, con su acción.
+class _Stub extends StatelessWidget {
+  const _Stub(this.label, {required this.color, this.onTap});
+
+  final String label;
+  final Color color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: color,
+        child: InkWell(
+          onTap: onTap,
+          child: CustomPaint(
+            painter: const _Dashes(_print, vertical: true),
+            child: Center(
+              child: Text(label,
+                  style: const TextStyle(
+                      color: _print, fontWeight: FontWeight.bold)),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Un boleto con un aviso y lo que hay que hacer. Sin [onTap], está en marcha.
+class NoticeTicket extends StatelessWidget {
+  const NoticeTicket({
+    super.key,
+    required this.title,
+    required this.detail,
+    required this.action,
+    this.onTap,
+  });
+
+  final String title;
+  final String detail;
+  final String action;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => ClipPath(
+        clipper: const _Notches(stub: _side),
+        child: Material(
+          color: amber,
+          borderRadius: BorderRadius.circular(12),
+          child: Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, _side + 14, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(title,
+                        style: const TextStyle(
+                            color: _print, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 4),
+                    Text(detail, style: const TextStyle(color: _print)),
+                    if (onTap == null) ...[
+                      const SizedBox(height: 8),
+                      LinearProgressIndicator(
+                          color: _print, backgroundColor: ivory),
+                    ],
+                  ],
+                ),
+              ),
+              Positioned(
+                top: 0,
+                bottom: 0,
+                right: 0,
+                width: _side,
+                child: _Stub(action, color: ivory, onTap: onTap),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
 /// El boleto en blanco donde se escribe el enlace. Mientras se consulta,
 /// una luz roja lo escanea.
 class LinkTicket extends StatefulWidget {
@@ -242,8 +323,6 @@ class LinkTicket extends StatefulWidget {
 
 class _LinkTicketState extends State<LinkTicket>
     with SingleTickerProviderStateMixin {
-  static const _side = 96.0;
-
   late final _scan = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1300));
 
@@ -304,20 +383,7 @@ class _LinkTicketState extends State<LinkTicket>
                 bottom: 0,
                 right: 0,
                 width: _side,
-                child: Material(
-                  color: amber,
-                  child: InkWell(
-                    onTap: widget.onPaste,
-                    child: const CustomPaint(
-                      painter: _Dashes(_print, vertical: true),
-                      child: Center(
-                        child: Text('PEGAR',
-                            style: TextStyle(
-                                color: _print, fontWeight: FontWeight.bold)),
-                      ),
-                    ),
-                  ),
-                ),
+                child: _Stub('PEGAR', color: amber, onTap: widget.onPaste),
               ),
               if (widget.scanning)
                 Positioned.fill(

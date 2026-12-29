@@ -54,14 +54,14 @@ Future<String?> fetchTag(String repo) async {
   }
 }
 
-/// Abre la página de descargas en el navegador.
-Future<void> openReleases() async {
+/// Abre [page] en el navegador.
+Future<void> openPage(String page) async {
   if (Platform.isAndroid) {
-    await Android.browse(releasesPage);
+    await Android.browse(page);
   } else if (Platform.isWindows) {
     await Process.run(
-        'rundll32', ['url.dll,FileProtocolHandler', releasesPage]);
+        'rundll32', ['url.dll,FileProtocolHandler', page]);
   } else if (Platform.isMacOS) {
-    await Process.run('open', [releasesPage]);
+    await Process.run('open', [page]);
   }
 }

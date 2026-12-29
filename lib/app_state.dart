@@ -113,6 +113,59 @@ class AppState extends ChangeNotifier {
   /// Los programas del motor que tienen una versión nueva.
   List<String> engineUpdates = const [];
 
+  /// Lo que falta del motor, y lo que se está instalando ahora.
+  List<String> missing = const [];
+  String? installing;
+
+  /// Si antes hay que bajar WinGet o Homebrew.
+  bool needsInstaller = false;
+
+  /// Sin el de fotos se puede descargar todo lo demás.
+  bool get engineReady => !missing
+      .any((name) => name != 'gallery-dl' || choice == Choice.photos);
+
+  /// Mira si el motor está completo. Se repite al volver a la app, por si se
+  /// instaló por fuera.
+  void checkEngine({List<String> Function() find = missingPrograms}) {
+    if (_updating) return;
+    missing = find();
+    needsInstaller = false;
+    notifyListeners();
+  }
+
+  /// Instala lo que falta. Devuelve qué salió mal, o null si quedó completo.
+  Future<String?> installEngine({
+    Future<bool> Function() ready = hasInstaller,
+    Future<void> Function(String) install = installProgram,
+    List<String> Function() find = missingPrograms,
+  }) async {
+    if (_updating) return null;
+    _updating = true;
+    notifyListeners();
+    try {
+      needsInstaller = !await ready();
+      if (needsInstaller) {
+        return 'Vertiz instala el motor con $installer. Bájalo, instálalo y '
+            'vuelve aquí.';
+      }
+      for (final name in missing) {
+        installing = name;
+        notifyListeners();
+        await install(name);
+      }
+      missing = find();
+      return missing.isEmpty
+          ? null
+          : 'No se pudo instalar: ${missing.join(', ')}. Revisa tu internet y '
+              'reintenta.';
+    } finally {
+      installing = null;
+      _updating = false;
+      notifyListeners();
+      _work();
+    }
+  }
+
   bool get hasNews => newVersion != null || engineUpdates.isNotEmpty;
 
   /// Pregunta si hay versiones nuevas, como mucho una vez al día.

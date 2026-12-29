@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'android.dart';
 import 'app_state.dart';
 import 'downloader.dart';
+import 'update.dart';
+import 'engine.dart';
 import 'glyphs.dart';
 import 'session_picker.dart';
 import 'sources.dart';
@@ -37,6 +39,7 @@ class _DownloadPageState extends State<DownloadPage> {
 
   /// Si el fallo de la vista previa se arregla con la cuenta.
   bool _needsSession = false;
+  String? _engineError;
 
   /// Si lo marcado lo pidió el enlace y no la persona.
   bool _adapted = false;
@@ -104,6 +107,34 @@ class _DownloadPageState extends State<DownloadPage> {
     _links.text =
         _links.text.isEmpty ? text : '${_links.text.trimRight()}\n$text';
     _reset();
+  }
+
+  /// Lo que falta del motor, con el botón que lo instala.
+  Widget _engineTicket() {
+    final state = widget.state;
+    final installing = state.installing;
+    return NoticeTicket(
+      title: 'FALTA EL MOTOR',
+      detail: installing != null
+          ? 'Instalando $installing. Puede tardar unos minutos.'
+          : _engineError ??
+              'Vertiz lo necesita para descargar. Se instala con $installer'
+                  '${Platform.isWindows ? ' y aceptas sus licencias' : ''}: '
+                  '${state.missing.join(', ')}.',
+      action: state.updating
+          ? 'ESPERA'
+          : state.needsInstaller
+              ? 'BAJAR'
+              : 'INSTALAR',
+      onTap: state.updating ? null : _installEngine,
+    );
+  }
+
+  Future<void> _installEngine() async {
+    if (widget.state.needsInstaller) return openPage(installerPage);
+    setState(() => _engineError = null);
+    final error = await widget.state.installEngine();
+    if (mounted) setState(() => _engineError = error);
   }
 
   Widget _sessionHelp(String url) => SessionHelp(
@@ -423,6 +454,10 @@ class _DownloadPageState extends State<DownloadPage> {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
+        if (!widget.state.engineReady) ...[
+          _engineTicket(),
+          const SizedBox(height: 16),
+        ],
         LinkTicket(
           controller: _links,
           scanning: _loading,

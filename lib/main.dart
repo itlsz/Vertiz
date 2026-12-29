@@ -14,7 +14,7 @@ import 'pages.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (Platform.isAndroid) await Android.start();
-  final state = AppState(file: AppState.defaultFile());
+  final state = AppState(file: AppState.defaultFile())..checkEngine();
   runApp(VertizApp(state));
   // Sin esperar: la app abre igual aunque no haya internet.
   unawaited(state.checkUpdates());
@@ -34,15 +34,20 @@ class _VertizAppState extends State<VertizApp> {
 
   /// Girar la pantalla cambia el diseño: sin esto se perdería el enlace puesto.
   final _download = GlobalKey();
+  late final AppLifecycleListener _life;
 
   @override
   void initState() {
     super.initState();
+    _life = AppLifecycleListener(onResume: () {
+      if (widget.state.missing.isNotEmpty) widget.state.checkEngine();
+    });
     Android.shared.addListener(_onShared);
   }
 
   @override
   void dispose() {
+    _life.dispose();
     Android.shared.removeListener(_onShared);
     super.dispose();
   }

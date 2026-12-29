@@ -483,17 +483,20 @@ String? parseTitle(String line) => line.startsWith(_titleTag)
     ? line.substring(_titleTag.length).trim()
     : null;
 
-/// Donde WinGet deja los programas. A ffmpeg no le pone acceso directo: queda
-/// en su carpeta, que solo llega al PATH de las apps abiertas después.
+/// Donde WinGet deja los programas. Sin permisos para crear accesos directos,
+/// quedan en su carpeta, que solo llega al PATH de las apps abiertas después.
 List<String> _winget(String root) {
   final packages = Directory('$root\\Packages');
   return [
     '$root\\Links',
     if (packages.existsSync())
       for (final package in packages.listSync().whereType<Directory>())
-        if (package.path.contains('FFmpeg'))
+        if (RegExp('yt-dlp|gallery-dl|deno', caseSensitive: false)
+            .hasMatch(package.path)) ...[
+          package.path,
           for (final version in package.listSync().whereType<Directory>())
             '${version.path}\\bin',
+        ],
   ];
 }
 
@@ -815,7 +818,8 @@ class Downloader {
     final ffmpeg = findTool('ffmpeg');
     if (ytDlp == null || ffmpeg == null) {
       throw DownloadException(
-          'Falta ${ytDlp == null ? 'yt-dlp' : 'ffmpeg'}. Instálalo y reinicia Vertiz.');
+          'Falta ${ytDlp == null ? 'yt-dlp' : 'ffmpeg'}. Instálalo desde '
+          'Ajustes.');
     }
     Directory(outputDir).createSync(recursive: true);
 

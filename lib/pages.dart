@@ -383,20 +383,39 @@ class _SettingsPageState extends State<SettingsPage> {
         'Versión $appVersion',
         news: latest == null ? null : 'Nueva versión disponible: $latest',
         action: latest == null ? null : 'Actualizar',
-        onTap: openReleases,
+        onTap: () => openPage(releasesPage),
       ),
     );
   }
 
+  Future<void> _installEngine() async {
+    if (widget.state.needsInstaller) return openPage(installerPage);
+    setState(() => _message = 'Instalando. Puede tardar unos minutos.');
+    final error = await widget.state.installEngine();
+    if (mounted) setState(() => _message = error ?? 'El motor está completo.');
+  }
+
   Widget _engine() {
-    final updates = widget.state.engineUpdates;
+    final state = widget.state;
+    final updates = state.engineUpdates;
+    if (state.missing.isNotEmpty) {
+      return _Panel(
+        title: 'MOTOR',
+        child: _row(
+          enginePrograms.join(', '),
+          news: 'Falta: ${state.missing.join(', ')}',
+          action: state.needsInstaller ? 'Bajar $installer' : 'Instalar',
+          onTap: state.updating ? null : _installEngine,
+        ),
+      );
+    }
     return _Panel(
       title: 'MOTOR',
       child: _row(
         enginePrograms.join(', '),
         news: updates.isEmpty ? null : 'Actualización disponible: ${updates.join(', ')}',
         action: updates.isEmpty ? 'Buscar' : 'Actualizar',
-        onTap: widget.state.updating ? null : _updateEngine,
+        onTap: state.updating ? null : _updateEngine,
       ),
     );
   }

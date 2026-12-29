@@ -559,6 +559,54 @@ void main() {
         contains('Ciérralo'));
   });
 
+  test('instala lo que falta del motor y solo eso', () async {
+    final state = AppState(downloader: FakeDownloader());
+    expect(state.engineReady, isTrue);
+    var missing = ['yt-dlp', 'gallery-dl'];
+    final installed = <String>[];
+    Future<String?> run({bool ready = true, bool works = true}) =>
+        state.installEngine(
+          ready: () async => ready,
+          install: (name) async {
+            installed.add(name);
+            if (works) missing = [...missing]..remove(name);
+          },
+          find: () => missing,
+        );
+    state.checkEngine(find: () => missing);
+    expect(state.engineReady, isFalse);
+    expect(await run(ready: false), contains(installer));
+    expect(state.needsInstaller, isTrue);
+    expect(installed, isEmpty);
+    expect(await run(works: false), contains('yt-dlp, gallery-dl'));
+    expect(await run(), isNull);
+    expect(installed.skip(2), ['yt-dlp', 'gallery-dl']);
+    expect((state.engineReady, state.installing), (true, null));
+    // Sin el motor de fotos solo se avisa al elegir Fotos.
+    state.checkEngine(find: () => ['gallery-dl']);
+    expect(state.engineReady, isTrue);
+    state.adapt(Choice.photos);
+    expect(state.engineReady, isFalse);
+  });
+
+  testWidgets('el boleto del motor aparece y se quita al instalar',
+      (tester) async {
+    final state = AppState(downloader: FakeDownloader())
+      ..checkEngine(find: () => ['yt-dlp']);
+    await tester.pumpWidget(VertizApp(state));
+    expect(find.text('INSTALAR'), findsOneWidget);
+    final gate = Completer<void>();
+    final work = state.installEngine(
+        ready: () async => true, install: (_) => gate.future, find: () => []);
+    await tester.pump();
+    expect(find.text('ESPERA'), findsOneWidget);
+    expect(find.textContaining('Instalando yt-dlp'), findsOneWidget);
+    gate.complete();
+    await work;
+    await tester.pump();
+    expect(find.text('FALTA EL MOTOR'), findsNothing);
+  });
+
   test('guarda la sesión de Instagram al entrar, y solo la suya', () {
     WebviewCookie cookie(String name, String domain, {DateTime? expires}) =>
         WebviewCookie(

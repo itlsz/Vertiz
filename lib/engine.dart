@@ -22,6 +22,31 @@ const _winget = {
 List<String> get enginePrograms =>
     Platform.isAndroid ? const ['yt-dlp'] : _winget.keys.toList();
 
+/// Los programas que faltan. En Android el motor viene con la app.
+List<String> missingPrograms() => Platform.isAndroid
+    ? const []
+    : [
+        for (final name in enginePrograms)
+          if (findTool(name) == null) name,
+      ];
+
+/// Quien instala el motor: viene con Windows; en Mac hay que tener Homebrew.
+final installer = Platform.isWindows ? 'WinGet' : 'Homebrew';
+
+/// De dónde se baja, de su sitio oficial, si no está.
+final installerPage = Platform.isWindows
+    ? 'https://aka.ms/getwinget'
+    : 'https://github.com/Homebrew/brew/releases/latest/download/Homebrew.pkg';
+
+Future<bool> hasInstaller() async {
+  if (!Platform.isWindows) return findTool('brew') != null;
+  try {
+    return (await Process.run('winget', ['--version'])).exitCode == 0;
+  } on ProcessException {
+    return false;
+  }
+}
+
 /// Los programas con una versión nueva. Null si no se pudo saber.
 Future<List<String>?> outdatedPrograms() async {
   try {
@@ -78,6 +103,30 @@ List<String> parseBrew(String json) => [
         if (formula['pinned'] != true) formula['name'] as String,
     ];
 
+/// Instala [program]. Que haya quedado se comprueba con [missingPrograms].
+Future<void> installProgram(String program) async {
+  // Otro pudo traerlo consigo: yt-dlp instala ffmpeg y deno en Windows.
+  if (findTool(program) != null) return;
+  try {
+    await (Platform.isWindows
+        ? _wingetInstall(program)
+        : Process.run(findTool('brew') ?? 'brew', ['install', program]));
+  } on ProcessException {
+    return;
+  }
+}
+
+/// Instala o actualiza: "upgrade" no encuentra a algunos.
+Future<ProcessResult> _wingetInstall(String program) => Process.run('winget', [
+      'install',
+      '--id',
+      _winget[program]!,
+      '-e',
+      '--accept-source-agreements',
+      '--accept-package-agreements',
+      '--disable-interactivity',
+    ]);
+
 /// Actualiza [programs]. Devuelve false si alguno no se pudo.
 Future<bool> updatePrograms(List<String> programs) async {
   try {
@@ -92,9 +141,7 @@ Future<bool> updatePrograms(List<String> programs) async {
     }
     var done = true;
     for (final name in programs) {
-      // "install" también actualiza; "upgrade" no encuentra a algunos.
-      final result = await Process.run('winget',
-          ['install', '--id', _winget[name]!, '-e', '--disable-interactivity']);
+      final result = await _wingetInstall(name);
       done = done && result.exitCode == 0;
     }
     return done;
