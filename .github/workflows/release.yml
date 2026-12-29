@@ -105,7 +105,7 @@ jobs:
           - **Android** (`Vertiz-android.apk`, 64 bits): si tienes la 0.4.0, instálala encima. Si tienes una anterior, desinstálala primero.
           - **Mac** (`Vertiz-mac.zip`): la app no está firmada: la primera vez, ábrela desde Ajustes del Sistema, Privacidad y seguridad. Después pulsa «Instalar».
 
-          El código es MIT. El APK incluye youtubedl-android y se distribuye bajo GPL-3.0; su código fuente está en esta misma etiqueta.
+          Vertiz se distribuye bajo GPL-3.0. El APK incluye youtubedl-android (GPL-3.0); su código fuente está en esta misma etiqueta.
           NOTAS
           gh release create "$VERSION" Vertiz-windows.zip Vertiz-android.apk Vertiz-mac.zip \
             --repo "$GITHUB_REPOSITORY" --title "Vertiz ${VERSION#v}" --notes-file notas.md

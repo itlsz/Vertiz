@@ -11,4 +11,4 @@ PRODUCT_NAME = Vertiz
 PRODUCT_BUNDLE_IDENTIFIER = io.github.itlsz.vertiz
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 io.github.itlsz. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 Luis López (iTLSZ). GPL-3.0.

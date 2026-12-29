@@ -47,4 +47,4 @@ flutter build windows   # o apk, o macos
 </details>
 
 <p align="center">Sin cuentas, sin anuncios y sin estadísticas. Descarga solo lo que tengas derecho a guardar.</p>
-<p align="center">Creado por <a href="https://github.com/itlsz">iTLSZ</a> · <a href="https://github.com/itlsz/Vertiz/issues">fallos e ideas</a> · <a href="LICENSE">licencia MIT</a> · <a href="android/LICENCIA.md">Android: GPL-3.0</a><br><sub>No afiliado a YouTube ni a otros sitios. En las imágenes: Big Buck Bunny, © Blender Foundation, CC BY 3.0.</sub></p>
+<p align="center">Creado por <a href="https://github.com/itlsz">iTLSZ</a> · <a href="https://github.com/itlsz/Vertiz/issues">fallos e ideas</a> · © 2026 Luis López · <a href="LICENSE">licencia GPL-3.0</a><br><sub>No afiliado a YouTube ni a otros sitios. En las imágenes: Big Buck Bunny, © Blender Foundation, CC BY 3.0.</sub></p>
