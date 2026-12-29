@@ -25,6 +25,9 @@ class Item {
   /// Cambia al reintentar, para que valga lo que se acaba de ajustar.
   Tune tune;
   Status status = Status.waiting;
+
+  /// Lo que la cancela mientras corre.
+  Job? job;
   double? progress;
   String? path;
   String? error;
@@ -42,28 +45,38 @@ class AppState extends ChangeNotifier {
     _load();
     if (Platform.isAndroid) {
       Android.onCancel = () {
-        final running =
-            queue.where((item) => item.status == Status.running).firstOrNull;
-        if (running != null) remove(running);
+        _with(Status.running).forEach(remove);
       };
     }
   }
 
   String? _shown;
 
-  /// En Android, el boleto de la notificación sigue a la descarga en curso.
-  void _notify(Item item) {
+  /// En Android, el boleto de la notificación sigue a lo que se descarga.
+  void _notify() {
     if (!Platform.isAndroid) return;
-    final value = item.progress;
+    final running = _with(Status.running);
+    if (running.isEmpty) return;
+    final value = progress;
     final percent = value == null ? -1 : (value * 100).round();
-    final waiting =
-        queue.where((other) => other.status == Status.waiting).length;
-    final title = item.title ?? item.url;
+    final waiting = _with(Status.waiting).length;
+    final title = running.length == 1
+        ? running.single.title ?? running.single.url
+        : '${running.length} descargas';
     // Solo cuando cambia algo: Android descarta los avisos muy seguidos.
     final key = '$title|$percent|$waiting';
     if (key == _shown) return;
     _shown = key;
     Android.progress(title, percent, waiting);
+  }
+
+  /// El avance de todo lo que se descarga ahora, o null si aún no se sabe.
+  double? get progress {
+    final known =
+        _with(Status.running).map((item) => item.progress).nonNulls.toList();
+    return known.isEmpty
+        ? null
+        : known.reduce((a, b) => a + b) / _with(Status.running).length;
   }
 
   final Downloader downloader;
@@ -102,7 +115,11 @@ class AppState extends ChangeNotifier {
   /// La última versión publicada que se conoce y cuándo se consultó.
   String? _latest;
   DateTime? _checked;
-  bool _working = false;
+  /// Cuántas descargas van a la vez.
+  int parallel = 2;
+
+  /// Lo que ya acabó de la tanda en curso, para avisar una sola vez.
+  final _finished = <Item>[];
 
   /// Mientras se actualiza el motor, la cola espera.
   bool _updating = false;
@@ -165,7 +182,6 @@ class AppState extends ChangeNotifier {
     } finally {
       installing = null;
       _updating = false;
-      notifyListeners();
       _work();
     }
   }
@@ -195,7 +211,9 @@ class AppState extends ChangeNotifier {
     Future<List<String>?> Function() check = outdatedPrograms,
     Future<bool> Function(List<String>) update = updatePrograms,
   }) async {
-    if (_working) return 'Actualiza cuando termine la descarga en curso.';
+    if (_with(Status.running).isNotEmpty) {
+      return 'Actualiza cuando terminen las descargas en curso.';
+    }
     if (_updating) return 'Ya se está actualizando.';
     _updating = true;
     notifyListeners();
@@ -209,7 +227,6 @@ class AppState extends ChangeNotifier {
       _save();
     } finally {
       _updating = false;
-      notifyListeners();
       _work();
     }
     if (outdated.isEmpty) return 'El motor está al día.';
@@ -239,107 +256,112 @@ class AppState extends ChangeNotifier {
     final urls = extractUrls(text);
     queue.addAll(urls.map(
         (url) => Item(url, choice, section, {...extras}, tuneFor(url))));
-    notifyListeners();
     _work();
     return urls.length;
   }
 
-  /// Descarga de uno en uno mientras haya enlaces esperando.
-  Future<void> _work() async {
-    if (_working || _updating) return;
-    _working = true;
-    final finished = <Item>[];
-    while (true) {
-      final item =
-          queue.where((item) => item.status == Status.waiting).firstOrNull;
-      if (item == null) break;
-      finished.add(item);
-      item.status = Status.running;
-      _notify(item);
-      notifyListeners();
-      try {
-        final path = await downloader
-            .download(item.url, item.choice, outputDir, (value) {
-          item.progress = value;
-          _notify(item);
-          notifyListeners();
-        },
-            section: item.section,
-            extras: item.extras,
-            tune: item.tune,
-            onThumbnail: (url) => item.thumbnail = url,
-            onTitle: (title) {
-              item.title = title;
-              _notify(item);
-              notifyListeners();
-            });
-        item.path = path;
-        item.status = path == null ? Status.cancelled : Status.done;
-        if (path != null) {
-          history
-            ..remove(path)
-            ..insert(0, path);
-          final thumbnail = item.thumbnail;
-          if (thumbnail != null) thumbnails[path] = thumbnail;
-          _save();
-        }
-      } on DownloadException catch (e) {
-        item.error = e.message;
-        item.needsSession = e.needsSession;
-        item.status = Status.failed;
-      } on PlatformException catch (e) {
-        item.error = e.message ?? e.code;
-        item.status = Status.failed;
-      } on IOException catch (e) {
-        item.error = '$e';
-        item.status = Status.failed;
-      } catch (e, stack) {
-        // Un fallo imprevisto no debe dejar trabada la cola.
-        debugPrint('$e\n$stack');
-        item.error = 'Ocurrió un error inesperado: $e';
-        item.status = Status.failed;
-      }
-      notifyListeners();
-      if (Platform.isAndroid &&
-          !queue.any((other) => other.status == Status.waiting)) {
-        _shown = null;
-        await Android.finish(
-          title: item.status == Status.cancelled
-              ? null
-              : item.title ?? item.url,
-          failed: item.status == Status.failed,
-        );
-      }
+  List<Item> _with(Status status) =>
+      queue.where((item) => item.status == status).toList();
+
+  /// Pone en marcha lo que espera, hasta [parallel] descargas a la vez.
+  void _work() {
+    if (_updating) return;
+    final running = _with(Status.running);
+    for (final item in _with(Status.waiting)) {
+      if (running.length >= parallel) break;
+      // El mismo enlace dos veces a la vez escribiría en el mismo archivo.
+      if (running.any((other) => other.url == item.url)) continue;
+      running.add(item);
+      _download(item);
     }
-    _working = false;
-    if (!Platform.isAndroid) await _announce(finished);
+    _notify();
+    notifyListeners();
+    if (running.isNotEmpty || _finished.isEmpty) return;
+    final finished = [..._finished];
+    _finished.clear();
+    _announce(finished);
   }
 
-  /// Avisa de cómo quedaron las descargas; lo cancelado no se cuenta.
-  Future<void> _announce(List<Item> finished) async {
-    final done =
-        finished.where((item) => item.status == Status.done).toList();
-    final failed =
-        finished.where((item) => item.status == Status.failed).toList();
-    final all = [...done, ...failed];
-    if (all.isEmpty) return;
-    if (all.length == 1) {
-      final item = all.single;
-      return notice(done.isEmpty ? 'No se pudo descargar' : 'Descarga lista',
-          item.title ?? item.url);
+  Future<void> _download(Item item) async {
+    final job = item.job = Job();
+    item.status = Status.running;
+    try {
+      final path = await downloader.download(item.url, item.choice, outputDir,
+          (value) {
+        item.progress = value;
+        _notify();
+        notifyListeners();
+      },
+          job: job,
+          section: item.section,
+          extras: item.extras,
+          tune: item.tune,
+          onThumbnail: (url) => item.thumbnail = url,
+          onTitle: (title) {
+            item.title = title;
+            _notify();
+            notifyListeners();
+          });
+      item.path = path;
+      item.status = path == null ? Status.cancelled : Status.done;
+      if (path != null) {
+        history
+          ..remove(path)
+          ..insert(0, path);
+        final thumbnail = item.thumbnail;
+        if (thumbnail != null) thumbnails[path] = thumbnail;
+        _save();
+      }
+    } on DownloadException catch (e) {
+      item.error = e.message;
+      item.needsSession = e.needsSession;
+      item.status = Status.failed;
+    } on PlatformException catch (e) {
+      item.error = e.message ?? e.code;
+      item.status = Status.failed;
+    } on IOException catch (e) {
+      item.error = '$e';
+      item.status = Status.failed;
+    } catch (e, stack) {
+      // Un fallo imprevisto no debe dejar trabada la cola.
+      debugPrint('$e\n$stack');
+      item.error = 'Ocurrió un error inesperado: $e';
+      item.status = Status.failed;
     }
-    await notice(
-      'Descargas terminadas',
-      failed.isEmpty
-          ? 'Listas: ${done.length}'
-          : 'Listas: ${done.length}. Con error: ${failed.length}.',
-    );
+    _finished.add(item);
+    _work();
+  }
+
+  /// Avisa de cómo quedó la tanda; lo cancelado no se cuenta.
+  Future<void> _announce(List<Item> finished) async {
+    int count(Status status) =>
+        finished.where((item) => item.status == status).length;
+    final done = count(Status.done), failed = count(Status.failed);
+    final (title, body) = switch (done + failed) {
+      0 => (null, null),
+      1 => (
+          done == 0 ? 'No se pudo descargar' : 'Descarga lista',
+          finished
+              .where((item) => item.status != Status.cancelled)
+              .map((item) => item.title ?? item.url)
+              .single
+        ),
+      _ => (
+          'Descargas terminadas',
+          failed == 0 ? 'Listas: $done' : 'Listas: $done. Con error: $failed.'
+        ),
+    };
+    if (Platform.isAndroid) {
+      _shown = null;
+      return Android.finish(title: body, failed: done == 0);
+    }
+    if (title != null && body != null) await notice(title, body);
   }
 
   /// Cancela la descarga en curso, o quita de la lista cualquier otra.
   void remove(Item item) {
     if (item.status == Status.running) {
-      downloader.cancel();
+      item.job?.cancel();
     } else {
       queue.remove(item);
     }
@@ -353,7 +375,6 @@ class AppState extends ChangeNotifier {
       ..progress = null
       ..needsSession = false
       ..error = null;
-    notifyListeners();
     _work();
   }
 
@@ -376,6 +397,12 @@ class AppState extends ChangeNotifier {
     thumbnails.clear();
     _save();
     notifyListeners();
+  }
+
+  void runTogether(int count) {
+    parallel = count;
+    _save();
+    _work();
   }
 
   void toggle(Extra extra) {
@@ -442,6 +469,7 @@ class AppState extends ChangeNotifier {
       _audioFirst = last.isAudio;
       last.isAudio ? audio = last : video = last;
       dark = data['board'] as bool? ?? true;
+      parallel = data['parallel'] as int? ?? parallel;
       tune = Tune.fromJson(
           (data['tune'] as Map?)?.cast<String, dynamic>() ?? const {});
       _instagram = Tune.fromJson(
@@ -472,6 +500,7 @@ class AppState extends ChangeNotifier {
         'video': video.name,
         'audio': audio.name,
         'board': dark,
+        'parallel': parallel,
         'extras': [for (final extra in extras) extra.name],
         'tune': tune.toJson(),
         'instagram': _instagram.toJson(),

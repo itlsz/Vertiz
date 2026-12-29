@@ -296,7 +296,8 @@ class _DownloadPageState extends State<DownloadPage> {
     return bytes == null ? '' : '${(bytes / 1048576).ceil()} MB';
   }
 
-  Widget _board(Item? running) {
+  /// Con [running], el tablero muestra cuánto llevan las descargas en curso.
+  Widget _board(bool running) {
     final info = _info;
     final current = widget.state.choice;
     // Sin datos aún, se muestran las calidades más comunes.
@@ -323,18 +324,18 @@ class _DownloadPageState extends State<DownloadPage> {
           FittedBox(
             fit: BoxFit.scaleDown,
             child: FlapText(
-              running == null
-                  ? 'Salidas'
-                  : 'Bajando ${((running.progress ?? 0) * 100).round()}%',
+              running
+                  ? 'Bajando ${((widget.state.progress ?? 0) * 100).round()}%'
+                  : 'Salidas',
               color: gold,
               size: 24,
             ),
           ),
-          if (running != null)
+          if (running)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: LinearProgressIndicator(
-                  value: running.progress, color: amber),
+                  value: widget.state.progress, color: amber),
             ),
           const SizedBox(height: 12),
           if (current == Choice.photos)
@@ -375,8 +376,7 @@ class _DownloadPageState extends State<DownloadPage> {
     final audio = widget.state.choice.isAudio;
     final color = audio ? sky : amber;
     final running = widget.state.queue
-        .where((item) => item.status == Status.running)
-        .firstOrNull;
+        .any((item) => item.status == Status.running);
     final size = _size(widget.state.choice);
     final video = [
       _summary(info),
@@ -445,7 +445,7 @@ class _DownloadPageState extends State<DownloadPage> {
           ),
         ),
       const SizedBox(height: 12),
-      _board(_links.text.isEmpty ? running : null),
+      _board(_links.text.isEmpty && running),
     ];
     return ListView(
       padding: const EdgeInsets.all(20),

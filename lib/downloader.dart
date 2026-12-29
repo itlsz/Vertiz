@@ -668,30 +668,45 @@ DownloadException _instagramSession(Tune tune) => DownloadException(
         : 'Instagram pide tu sesión. Entra con tu cuenta.',
     needsSession: true);
 
-class Downloader {
-  Process? _process;
-  String? _androidId;
+/// Una descarga en marcha, para poder cancelarla sin tocar las demás.
+class Job {
   bool _cancelled = false;
+  void Function()? _stop;
+  bool get cancelled => _cancelled;
 
+  /// Cómo se detiene lo que está corriendo ahora. Si ya se canceló, se detiene
+  /// enseguida.
+  set onCancel(void Function()? stop) {
+    _stop = stop;
+    if (_cancelled) stop?.call();
+  }
+
+  void cancel() {
+    _cancelled = true;
+    _stop?.call();
+  }
+}
+
+class Downloader {
   /// Descarga [url] y devuelve la ruta del archivo, o null si se canceló.
   Future<String?> download(
     String url,
     Choice choice,
     String outputDir,
     void Function(double) onProgress, {
+    required Job job,
     Section? section,
     Set<Extra> extras = const {},
     Tune tune = const Tune(),
     void Function(String)? onThumbnail,
     void Function(String)? onTitle,
   }) async {
-    _cancelled = false;
-    if (choice == Choice.photos) return _photos(url, outputDir, tune);
+    if (choice == Choice.photos) return _photos(url, outputDir, tune, job);
     Song? song;
     if (isSpotify(url)) {
       song = await _song(url);
       // Se pudo cancelar mientras se consultaba.
-      if (_cancelled) return null;
+      if (job.cancelled) return null;
       // De Spotify solo sale audio.
       if (!choice.isAudio) choice = Choice.mp3;
     }
@@ -725,17 +740,15 @@ class Downloader {
     final int code;
     if (Platform.isAndroid) {
       Directory(outputDir).createSync(recursive: true);
-      final id = _androidId = Android.newId();
       // El motor de Android ya sabe dónde está su FFmpeg.
-      final result = await Android.run(args(null), id: id, onLine: onLine);
-      _androidId = null;
+      final result = await _runAndroid(args(null), job, onLine);
       const LineSplitter().convert(result.err).forEach(onError);
       code = result.ok ? 0 : 1;
     } else {
-      code = await _runDesktop(args, outputDir, onLine, onError);
+      code = await _runDesktop(args, outputDir, job, onLine, onError);
     }
 
-    if (_cancelled) return null;
+    if (job.cancelled) return null;
     final file = path;
     if (code != 0 || file == null) {
       if (error.isEmpty) {
@@ -761,7 +774,8 @@ class Downloader {
   }
 
   /// Fotos, carruseles y stories, con gallery-dl.
-  Future<String?> _photos(String url, String outputDir, Tune tune) async {
+  Future<String?> _photos(
+      String url, String outputDir, Tune tune, Job job) async {
     if (needsSession(url) && !tune.hasSession) {
       throw _instagramSession(tune);
     }
@@ -774,10 +788,7 @@ class Downloader {
 
     final int code;
     if (Platform.isAndroid) {
-      final id = _androidId = Android.newId();
-      final result =
-          await Android.run(args, id: id, photos: true, onLine: onLine);
-      _androidId = null;
+      final result = await _runAndroid(args, job, onLine, photos: true);
       const LineSplitter().convert(result.err).forEach(onError);
       code = result.ok ? 0 : 1;
     } else {
@@ -786,10 +797,10 @@ class Downloader {
         throw DownloadException(
             'Falta gallery-dl, el motor de fotos. Instálalo desde Ajustes.');
       }
-      code = await _run(tool, args, onLine, onError);
+      code = await _run(tool, args, job, onLine, onError);
     }
 
-    if (_cancelled) return null;
+    if (job.cancelled) return null;
     final reason = error;
     if (file == null && reason != null) throw explain(reason, url, tune);
     if (file == null) {
@@ -799,10 +810,25 @@ class Downloader {
     return file;
   }
 
+  Future<({bool ok, String out, String err})> _runAndroid(
+    List<String> args,
+    Job job,
+    void Function(String) onLine, {
+    bool photos = false,
+  }) async {
+    final id = Android.newId();
+    job.onCancel = () => Android.cancel(id);
+    final result =
+        await Android.run(args, id: id, photos: photos, onLine: onLine);
+    job.onCancel = null;
+    return result;
+  }
+
   /// En el computador yt-dlp y FFmpeg son programas aparte.
   Future<int> _runDesktop(
     List<String> Function(String? ffmpegDir) args,
     String outputDir,
+    Job job,
     void Function(String) onLine,
     void Function(String) onError,
   ) async {
@@ -818,13 +844,14 @@ class Downloader {
           'Ajustes.');
     }
     Directory(outputDir).createSync(recursive: true);
-    return _run(ytDlp, args(File(ffmpeg).parent.path), onLine, onError);
+    return _run(ytDlp, args(File(ffmpeg).parent.path), job, onLine, onError);
   }
 
   /// Corre un programa y entrega lo que dice, línea por línea.
   Future<int> _run(
     String tool,
     List<String> args,
+    Job job,
     void Function(String) onLine,
     void Function(String) onError,
   ) async {
@@ -837,8 +864,7 @@ class Downloader {
         'PYTHONIOENCODING': 'utf-8',
       },
     );
-    _process = process;
-    if (_cancelled) cancel();
+    job.onCancel = () => _kill(process);
 
     Stream<String> lines(Stream<List<int>> stream) => stream
         .transform(const Utf8Decoder(allowMalformed: true))
@@ -848,8 +874,18 @@ class Downloader {
     final err = lines(process.stderr).forEach(onError);
     final code = await process.exitCode;
     await Future.wait([out, err]);
-    _process = null;
+    job.onCancel = null;
     return code;
+  }
+
+  /// También hay que terminar a ffmpeg y demás procesos hijos.
+  static void _kill(Process process) {
+    if (Platform.isWindows) {
+      Process.run('taskkill', ['/T', '/F', '/PID', '${process.pid}']);
+    } else {
+      Process.run('pkill', ['-P', '${process.pid}'])
+          .whenComplete(process.kill);
+    }
   }
 
   /// Consulta los datos de [url] sin descargar nada.
@@ -911,21 +947,6 @@ class Downloader {
       return parseInfo(jsonDecode(out) as Map<String, dynamic>);
     } on FormatException {
       throw DownloadException('No se pudo leer la respuesta del motor.');
-    }
-  }
-
-  void cancel() {
-    _cancelled = true;
-    final id = _androidId;
-    if (id != null) Android.cancel(id);
-    final process = _process;
-    if (process == null) return;
-    // También hay que terminar a ffmpeg y demás procesos hijos.
-    if (Platform.isWindows) {
-      Process.run('taskkill', ['/T', '/F', '/PID', '${process.pid}']);
-    } else {
-      Process.run('pkill', ['-P', '${process.pid}'])
-          .whenComplete(process.kill);
     }
   }
 }

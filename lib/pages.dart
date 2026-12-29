@@ -458,20 +458,37 @@ class _SettingsPageState extends State<SettingsPage> {
         runSpacing: 8,
         children: [
           for (final choice in Choice.values.where((c) => c.isAudio))
-            ChoiceChip(
-              label: Text(choice.label),
-              selected: state.audio == choice,
-              showCheckmark: false,
-              selectedColor: amber,
-              backgroundColor: tile,
-              labelStyle:
-                  TextStyle(color: state.audio == choice ? ink : cream),
-              onSelected: (_) => state.prefer(choice),
-            ),
+            _chip(choice.label, state.audio == choice,
+                () => state.prefer(choice)),
         ],
       ),
     );
   }
+
+  Widget _together() {
+    final state = widget.state;
+    return _Panel(
+      title: 'DESCARGAS A LA VEZ',
+      child: Wrap(
+        spacing: 8,
+        children: [
+          for (final count in const [1, 2, 3])
+            _chip('$count', state.parallel == count,
+                () => state.runTogether(count)),
+        ],
+      ),
+    );
+  }
+
+  Widget _chip(String label, bool selected, VoidCallback onTap) => ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        showCheckmark: false,
+        selectedColor: amber,
+        backgroundColor: tile,
+        labelStyle: TextStyle(color: selected ? ink : cream),
+        onSelected: (_) => onTap(),
+      );
 
   Widget _instagram() {
     final state = widget.state;
@@ -517,6 +534,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _version(),
           _quality(),
           _format(),
+          _together(),
           _switch('EMPEZAR EN VIDEO', !state.usual.isAudio,
               (video) => state.choose(video ? state.video : state.audio)),
           _switch(

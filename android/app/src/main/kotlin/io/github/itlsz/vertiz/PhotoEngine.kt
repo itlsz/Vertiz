@@ -99,7 +99,8 @@ object PhotoEngine {
         cancelled: () -> Boolean,
         onLine: (String) -> Unit,
     ): Pair<Boolean, String> {
-        if (version(context) == null) update(context)
+        // Dos descargas a la vez no deben instalarlo las dos.
+        synchronized(this) { if (version(context) == null) update(context) }
         val tools = File(context.applicationInfo.nativeLibraryDir)
         val python = File(context.noBackupFilesDir, "youtubedl-android/packages/python/usr")
         val process = ProcessBuilder(listOf(File(tools, "libpython.so").path, "-m", "gallery_dl") + args).apply {

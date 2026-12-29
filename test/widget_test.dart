@@ -16,6 +16,7 @@ import 'package:vertiz/update.dart';
 class FakeDownloader extends Downloader {
   final pending = <Completer<String?>>[];
   final tunes = <Tune>[];
+  final progress = <void Function(double)>[];
 
   /// Lo que responde al consultar un enlace.
   MediaInfo info = const MediaInfo(title: 'Video de prueba', heights: {720: null});
@@ -24,7 +25,8 @@ class FakeDownloader extends Downloader {
   @override
   Future<String?> download(String url, Choice choice, String outputDir,
       void Function(double) onProgress,
-      {Section? section,
+      {required Job job,
+      Section? section,
       Set<Extra> extras = const {},
       Tune tune = const Tune(),
       void Function(String)? onThumbnail,
@@ -32,11 +34,10 @@ class FakeDownloader extends Downloader {
     final completer = Completer<String?>();
     pending.add(completer);
     tunes.add(tune);
+    progress.add(onProgress);
+    job.onCancel = () => completer.complete(null);
     return completer.future;
   }
-
-  @override
-  void cancel() => pending.last.complete(null);
 
   @override
   Future<MediaInfo> probe(String url,
@@ -106,7 +107,7 @@ void main() {
 
   test('la cola descarga de uno en uno y guarda el historial', () async {
     final engine = FakeDownloader();
-    final state = AppState(downloader: engine);
+    final state = AppState(downloader: engine)..parallel = 1;
 
     expect(state.add('https://x.co/1 https://x.co/2'), 2);
     expect(engine.pending, hasLength(1));
@@ -121,6 +122,30 @@ void main() {
     state.remove(state.queue[1]);
     await pumpEventQueue();
     expect(state.queue[1].status, Status.cancelled);
+  });
+
+  test('descarga varias a la vez, sin pasar del límite', () async {
+    final engine = FakeDownloader();
+    final state = AppState(downloader: engine);
+    state.add('https://x.co/1 https://x.co/2 https://x.co/3');
+    expect(engine.pending, hasLength(2));
+    engine.progress[0](0.5);
+    engine.progress[1](0.1);
+    expect(state.progress, closeTo(0.3, 1e-9));
+
+    // Cancelar una no toca la otra, y la que espera toma su lugar.
+    state.remove(state.queue[0]);
+    await pumpEventQueue();
+    expect(state.queue.map((item) => item.status),
+        [Status.cancelled, Status.running, Status.running]);
+
+    // El mismo enlace nunca se baja dos veces al mismo tiempo.
+    state.runTogether(3);
+    state.add('https://x.co/2');
+    expect(engine.pending, hasLength(3));
+    engine.pending[1].complete('dos.mp4');
+    await pumpEventQueue();
+    expect(state.queue.last.status, Status.running);
   });
 
   test('entiende los tiempos y arma el recorte', () {
@@ -402,7 +427,7 @@ void main() {
 
   test('un fallo imprevisto no traba la cola', () async {
     final engine = FakeDownloader();
-    final state = AppState(downloader: engine);
+    final state = AppState(downloader: engine)..parallel = 1;
     state.add('https://x.co/1 https://x.co/2');
     engine.pending.last.completeError(StateError('raro'));
     await pumpEventQueue();
@@ -617,7 +642,8 @@ void main() {
     final notices = <String>[];
     final state = AppState(
         downloader: engine,
-        notice: (title, body) async => notices.add('$title: $body'));
+        notice: (title, body) async => notices.add('$title: $body'))
+      ..parallel = 1;
     Future<void> settle() => Future<void>.delayed(Duration.zero);
     state.add('https://x.co/1');
     engine.pending.last.complete('/a.mp4');
