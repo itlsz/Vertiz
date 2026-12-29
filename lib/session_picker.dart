@@ -189,6 +189,7 @@ class _Chip extends StatelessWidget {
     showCheckmark: false,
     selectedColor: amber,
     backgroundColor: ivory,
+    disabledColor: ivory,
     labelStyle: const TextStyle(color: ink),
     onSelected: onTap == null ? null : (_) => onTap!(),
   );
