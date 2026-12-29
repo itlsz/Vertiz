@@ -94,18 +94,20 @@ jobs:
           cat > notas.md <<'NOTAS'
           ## Novedades
 
-          - **Instagram en Windows y Mac:** ahora se entra desde Vertiz, como en Android. En Ajustes, pulsa «Entrar en Instagram»; ya no hace falta elegir un navegador.
+          - **El motor se instala con un botón:** en Windows y Mac, si falta algo, Vertiz lo dice en la pantalla principal y lo instala por ti.
+          - **Fotos en Android:** fotos, carruseles e historias, igual que en el computador. La primera vez baja el motor de fotos (unos 2 MB).
+          - **Aviso al terminar en Windows y Mac:** si estás en otra ventana, el sistema te dice cuándo está lista la descarga.
+          - **Firma propia en Android:** desde esta versión, las siguientes se instalan encima sin borrar nada.
 
           ## Correcciones
 
-          - En Mac, el sistema impedía leer la sesión de los navegadores y Vertiz decía que la cuenta no existía. Ahora explica la causa.
-          - Si la sesión de Instagram caduca, el aviso pide entrar otra vez.
+          - El botón «Entrar en Instagram» se leía mal mientras la ventana estaba abierta.
 
           ## Instalación
 
-          - **Windows** (`Vertiz-windows.zip`): instala el motor con `winget install yt-dlp.yt-dlp` y, para fotos, `winget install mikf.gallery-dl`. Descomprime y abre `Vertiz.exe`.
-          - **Android** (`Vertiz-android.apk`, 64 bits): el motor va incluido. Si no se instala sobre la versión anterior, desinstala esa primero.
-          - **Mac** (`Vertiz-mac.zip`): instala el motor con `brew install yt-dlp ffmpeg deno gallery-dl`. La app no está firmada: la primera vez, ábrela desde Ajustes del Sistema, Privacidad y seguridad.
+          - **Windows** (`Vertiz-windows.zip`): descomprime, abre `Vertiz.exe` y pulsa «Instalar».
+          - **Android** (`Vertiz-android.apk`, 64 bits): si tienes una versión anterior, desinstálala primero. Es la última vez que hace falta.
+          - **Mac** (`Vertiz-mac.zip`): la app no está firmada: la primera vez, ábrela desde Ajustes del Sistema, Privacidad y seguridad. Después pulsa «Instalar».
 
           El código es MIT. El APK incluye youtubedl-android y se distribuye bajo GPL-3.0; su código fuente está en esta misma etiqueta.
           NOTAS

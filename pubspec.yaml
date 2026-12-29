@@ -3,7 +3,7 @@ description: "Video y audio, en tu equipo."
 publish_to: 'none'
 
 # Al cambiarla, cambia también appVersion en lib/update.dart.
-version: 0.3.2+5
+version: 0.4.0+6
 
 environment:
   sdk: ^3.14.4
