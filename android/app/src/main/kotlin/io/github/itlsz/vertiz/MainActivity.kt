@@ -95,18 +95,26 @@ class MainActivity : FlutterActivity() {
                 )
                 shared = null
             }
-            "run" -> run(call.argument("id")!!, call.argument("args")!!, result)
+            "run" -> run(call.argument("id")!!, call.argument("args")!!, call.argument("photos")!!, result)
             "cancel" -> {
                 val id: String = call.argument("id")!!
                 cancelled.add(id)
                 YoutubeDL.getInstance().destroyProcessById(id)
+                PhotoEngine.cancel(id)
                 result.success(null)
             }
-            "update" -> background(result) { update() }
+            "update" -> {
+                val photos: Boolean = call.argument("photos")!!
+                background(result) {
+                    if (photos) PhotoEngine.update(applicationContext) else update()
+                    null
+                }
+            }
             "engineVersion" -> background(result) {
                 prepare()
                 YoutubeDL.getInstance().version(applicationContext)
             }
+            "photosVersion" -> result.success(PhotoEngine.version(applicationContext))
             "progress" -> {
                 DownloadService.show(
                     applicationContext,
@@ -151,16 +159,21 @@ class MainActivity : FlutterActivity() {
         login = null
     }
 
-    private fun run(id: String, args: List<String>, result: MethodChannel.Result) {
+    private fun run(id: String, args: List<String>, photos: Boolean, result: MethodChannel.Result) {
         background(result) {
             prepare()
             if (id in cancelled) return@background mapOf("ok" to false, "out" to "", "err" to "")
+            val onLine = { line: String ->
+                runOnUiThread { channel.invokeMethod("line", mapOf("id" to id, "line" to line)) }
+            }
+            if (photos) {
+                val (ok, errors) = PhotoEngine.run(applicationContext, id, args, { id in cancelled }, onLine)
+                return@background mapOf("ok" to ok, "out" to "", "err" to errors)
+            }
             // Todo va como argumentos propios, con el enlace después de "--".
             val request = YoutubeDLRequest(emptyList<String>()).addCommands(args)
             try {
-                val response = YoutubeDL.getInstance().execute(request, id) { _, _, line ->
-                    runOnUiThread { channel.invokeMethod("line", mapOf("id" to id, "line" to line)) }
-                }
+                val response = YoutubeDL.getInstance().execute(request, id) { _, _, line -> onLine(line) }
                 mapOf("ok" to true, "out" to response.out, "err" to response.err)
             } catch (e: YoutubeDL.CanceledException) {
                 mapOf("ok" to false, "out" to "", "err" to "")
@@ -186,11 +199,9 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun update(): String {
+    private fun update() {
         prepare()
-        val status = YoutubeDL.getInstance()
-            .updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel.STABLE)
-        return status?.name ?: ""
+        YoutubeDL.getInstance().updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel.STABLE)
     }
 
     private fun open(path: String) {

@@ -48,16 +48,18 @@ abstract final class Android {
 
   static String newId() => 'descarga-${_count++}';
 
-  /// Ejecuta yt-dlp. [onLine] recibe cada línea mientras avanza.
+  /// Ejecuta yt-dlp o, con [photos], el motor de fotos. [onLine] recibe cada
+  /// línea mientras avanza.
   static Future<({bool ok, String out, String err})> run(
     List<String> args, {
     required String id,
+    bool photos = false,
     void Function(String)? onLine,
   }) async {
     if (onLine != null) _listeners[id] = onLine;
     try {
-      final data = (await _channel
-          .invokeMapMethod<String, Object?>('run', {'id': id, 'args': args}))!;
+      final data = (await _channel.invokeMapMethod<String, Object?>(
+          'run', {'id': id, 'args': args, 'photos': photos}))!;
       return (
         ok: data['ok'] as bool,
         out: data['out'] as String,
@@ -71,11 +73,17 @@ abstract final class Android {
   static Future<void> cancel(String id) =>
       _channel.invokeMethod('cancel', {'id': id});
 
-  static Future<void> update() => _channel.invokeMethod('update');
+  /// Pone al día yt-dlp o, con [photos], el motor de fotos.
+  static Future<void> update({bool photos = false}) =>
+      _channel.invokeMethod('update', {'photos': photos});
 
   /// La versión de yt-dlp en uso.
   static Future<String?> engineVersion() =>
       _channel.invokeMethod('engineVersion');
+
+  /// La del motor de fotos; null si aún no se ha usado.
+  static Future<String?> photosVersion() =>
+      _channel.invokeMethod('photosVersion');
 
   static Future<void> open(String path) =>
       _channel.invokeMethod('open', {'path': path});

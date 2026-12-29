@@ -35,7 +35,7 @@ class ManualPage extends StatelessWidget {
         (
           'Fotos',
           'La pestaña Fotos baja fotos y carruseles de TikTok, Instagram y '
-              'otros sitios. Solo en Windows y Mac, con gallery-dl instalado.'
+              'otros sitios. En Android, la primera vez baja su motor.'
         ),
         (
           'Instagram',
@@ -163,10 +163,6 @@ class ManualPage extends StatelessWidget {
           'Contenido protegido',
           'Netflix, Disney+, Prime Video, Spotify y otros con protección '
               'anticopia.'
-        ),
-        (
-          'Fotos en Android',
-          'Las fotos y los carruseles solo se descargan en Windows y Mac.'
         ),
       ]
     ),

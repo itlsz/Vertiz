@@ -205,7 +205,12 @@ void main() {
     expect(looksLikePhotos('https://youtu.be/abc'), isFalse);
     final args = buildGalleryArgs(url: '-x', outputDir: 'x');
     expect(args.sublist(args.length - 2), ['--', '-x']);
+    expect(args, contains('--windows-filenames'));
     expect(parseGalleryFile('# C:/a.jpg'), 'C:/a.jpg');
+    expect(
+        explain('Failed to download a.jpg', 'https://x.co/a', const Tune())
+            .message,
+        contains('reintenta'));
   });
 
   test('sabe qué versión es más nueva', () {

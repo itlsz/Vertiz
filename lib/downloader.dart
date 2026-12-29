@@ -434,6 +434,8 @@ List<String> buildGalleryArgs({
     [
       '--config-ignore',
       '--no-input',
+      // Android tampoco admite ":" y otros signos en los nombres.
+      '--windows-filenames',
       '-d', outputDir,
       // El archivo de cookies es de la persona: solo se lee.
       '-o', 'cookies-update=false',
@@ -555,6 +557,7 @@ const _common = [
       'video is unavailable',
       'has been removed',
       'http error 404',
+      'post not available',
     ],
     'Ese contenido ya no está disponible.',
     false
@@ -569,6 +572,12 @@ const _common = [
   (
     ['http error 429', 'too many requests'],
     'El sitio recibió demasiadas solicitudes. Espera un rato y reintenta.',
+    false
+  ),
+  (
+    ['failed to download'],
+    'El sitio no entregó la foto. Puede ser por demasiadas solicitudes: espera '
+        'un rato y reintenta.',
     false
   ),
   (
@@ -592,7 +601,7 @@ const _common = [
 
 /// Explica en español los fallos más comunes; los demás pasan como vienen.
 DownloadException explain(String error, String url, Tune tune,
-    {bool android = false, bool? onMac}) {
+    {bool? onMac}) {
   final mac = onMac ?? Platform.isMacOS;
   // El enlace y su código pueden traer "403" o "drm" sin que sea el fallo.
   final text = error
@@ -628,9 +637,8 @@ DownloadException explain(String error, String url, Tune tune,
   }
   if (isInstagram(url)) {
     if (text.contains('no video in this post')) {
-      return DownloadException(android
-          ? 'Esa publicación es de fotos. En Android solo se descargan videos.'
-          : 'Esa publicación es de fotos. Elige la pestaña Fotos.');
+      return DownloadException(
+          'Esa publicación es de fotos. Elige la pestaña Fotos.');
     }
     if (has(['401', '403', 'login', 'log in', 'rate-limit', 'cookies',
             'challenge', 'empty media response', 'unreachable', 'home page']) ||
@@ -733,7 +741,7 @@ class Downloader {
       if (error.isEmpty) {
         throw DownloadException('No se pudo descargar (código $code).');
       }
-      throw explain(error, url, tune, android: Platform.isAndroid);
+      throw explain(error, url, tune);
     }
     return file;
   }
@@ -754,49 +762,37 @@ class Downloader {
 
   /// Fotos, carruseles y stories, con gallery-dl.
   Future<String?> _photos(String url, String outputDir, Tune tune) async {
-    if (!Platform.isWindows && !Platform.isMacOS) {
-      throw DownloadException(
-          'Las fotos solo se descargan en Windows y Mac.');
-    }
     if (needsSession(url) && !tune.hasSession) {
       throw _instagramSession(tune);
     }
-    final tool = findTool('gallery-dl');
-    if (tool == null) {
-      throw DownloadException(
-          'Falta gallery-dl, el motor de fotos. Instálalo y reinicia Vertiz.');
-    }
     Directory(outputDir).createSync(recursive: true);
-    final process = await Process.start(
-      tool,
-      buildGalleryArgs(url: url, outputDir: outputDir, tune: tune),
-      environment: {
-        'PATH': toolFolders().join(Platform.isWindows ? ';' : ':'),
-        'PYTHONIOENCODING': 'utf-8',
-      },
-    );
-    _process = process;
-    if (_cancelled) cancel();
-
-    Stream<String> lines(Stream<List<int>> stream) => stream
-        .transform(const Utf8Decoder(allowMalformed: true))
-        .transform(const LineSplitter());
-
-    String? first;
+    final args = buildGalleryArgs(url: url, outputDir: outputDir, tune: tune);
+    String? file;
     String? error;
-    final out = lines(process.stdout)
-        .forEach((line) => first ??= parseGalleryFile(line));
-    final err = lines(process.stderr)
-        .forEach((line) => error ??= parseGalleryError(line));
-    final code = await process.exitCode;
-    await Future.wait([out, err]);
-    _process = null;
+    void onLine(String line) => file ??= parseGalleryFile(line);
+    void onError(String line) => error ??= parseGalleryError(line);
+
+    final int code;
+    if (Platform.isAndroid) {
+      final id = _androidId = Android.newId();
+      final result =
+          await Android.run(args, id: id, photos: true, onLine: onLine);
+      _androidId = null;
+      const LineSplitter().convert(result.err).forEach(onError);
+      code = result.ok ? 0 : 1;
+    } else {
+      final tool = findTool('gallery-dl');
+      if (tool == null) {
+        throw DownloadException(
+            'Falta gallery-dl, el motor de fotos. Instálalo desde Ajustes.');
+      }
+      code = await _run(tool, args, onLine, onError);
+    }
 
     if (_cancelled) return null;
-    final file = first;
+    final reason = error;
+    if (file == null && reason != null) throw explain(reason, url, tune);
     if (file == null) {
-      final reason = error;
-      if (reason != null) throw explain(reason, url, tune);
       throw DownloadException(
           'No se encontraron fotos en ese enlace (código $code).');
     }
@@ -822,13 +818,23 @@ class Downloader {
           'Ajustes.');
     }
     Directory(outputDir).createSync(recursive: true);
+    return _run(ytDlp, args(File(ffmpeg).parent.path), onLine, onError);
+  }
 
+  /// Corre un programa y entrega lo que dice, línea por línea.
+  Future<int> _run(
+    String tool,
+    List<String> args,
+    void Function(String) onLine,
+    void Function(String) onError,
+  ) async {
     final process = await Process.start(
-      ytDlp,
-      args(File(ffmpeg).parent.path),
-      // yt-dlp también necesita encontrar a Deno.
+      tool,
+      args,
+      // Cada programa también necesita encontrar a los demás, como Deno.
       environment: {
         'PATH': toolFolders().join(Platform.isWindows ? ';' : ':'),
+        'PYTHONIOENCODING': 'utf-8',
       },
     );
     _process = process;
@@ -899,7 +905,7 @@ class Downloader {
       if (error.isEmpty) {
         throw DownloadException('No se pudo consultar el enlace.');
       }
-      throw explain(error, url, tune, android: Platform.isAndroid);
+      throw explain(error, url, tune);
     }
     try {
       return parseInfo(jsonDecode(out) as Map<String, dynamic>);

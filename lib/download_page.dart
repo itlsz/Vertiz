@@ -85,9 +85,7 @@ class _DownloadPageState extends State<DownloadPage> {
     });
     final urls = extractUrls(_links.text);
     // Los enlaces que solo pueden ser fotos cambian solos a esa pestaña.
-    final photos = !Platform.isAndroid &&
-        urls.length == 1 &&
-        looksLikePhotos(urls.single);
+    final photos = urls.length == 1 && looksLikePhotos(urls.single);
     if (photos && widget.state.choice != Choice.photos) {
       _adapt(Choice.photos);
     } else if (!photos && _adapted) {
@@ -431,12 +429,10 @@ class _DownloadPageState extends State<DownloadPage> {
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(7)),
             ),
-            segments: [
-              const ButtonSegment(value: 0, label: Text('VIDEO')),
-              const ButtonSegment(value: 1, label: Text('AUDIO')),
-              // En Android todavía no hay motor de fotos.
-              if (!Platform.isAndroid)
-                const ButtonSegment(value: 2, label: Text('FOTOS')),
+            segments: const [
+              ButtonSegment(value: 0, label: Text('VIDEO')),
+              ButtonSegment(value: 1, label: Text('AUDIO')),
+              ButtonSegment(value: 2, label: Text('FOTOS')),
             ],
             selected: {
               widget.state.choice == Choice.photos ? 2 : (audio ? 1 : 0)

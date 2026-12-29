@@ -20,7 +20,7 @@ const _winget = {
 
 /// Lo que se puede actualizar aparte. En Android lo demás viene con la app.
 List<String> get enginePrograms =>
-    Platform.isAndroid ? const ['yt-dlp'] : _winget.keys.toList();
+    Platform.isAndroid ? const ['yt-dlp', 'gallery-dl'] : _winget.keys.toList();
 
 /// Los programas que faltan. En Android el motor viene con la app.
 List<String> missingPrograms() => Platform.isAndroid
@@ -51,9 +51,17 @@ Future<bool> hasInstaller() async {
 Future<List<String>?> outdatedPrograms() async {
   try {
     if (Platform.isAndroid) {
-      final latest = await fetchTag('yt-dlp/yt-dlp');
-      if (latest == null) return null;
-      return [if (await Android.engineVersion() != latest) 'yt-dlp'];
+      final photos = await Android.photosVersion();
+      final (video, gallery) = await (
+        fetchTag('yt-dlp/yt-dlp'),
+        fetchTag('mikf/gallery-dl'),
+      ).wait;
+      if (video == null || gallery == null) return null;
+      return [
+        if (await Android.engineVersion() != video) 'yt-dlp',
+        // Sin usar todavía no hay nada que actualizar: se baja el último.
+        if (photos != null && isNewer(gallery, photos)) 'gallery-dl',
+      ];
     }
     return Platform.isWindows ? await _outdatedWinget() : await _outdatedBrew();
   } on ProcessException {
@@ -131,7 +139,9 @@ Future<ProcessResult> _wingetInstall(String program) => Process.run('winget', [
 Future<bool> updatePrograms(List<String> programs) async {
   try {
     if (Platform.isAndroid) {
-      await Android.update();
+      for (final name in programs) {
+        await Android.update(photos: name == 'gallery-dl');
+      }
       return true;
     }
     if (!Platform.isWindows) {
