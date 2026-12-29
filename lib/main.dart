@@ -7,12 +7,14 @@ import 'android.dart';
 import 'app_state.dart';
 import 'board.dart';
 import 'glyphs.dart';
+import 'links.dart';
 import 'manual_page.dart';
 import 'download_page.dart';
 import 'pages.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  Links.listen();
   if (Platform.isAndroid) await Android.start();
   final state = AppState(file: AppState.defaultFile())..checkEngine();
   runApp(VertizApp(state));
@@ -42,19 +44,19 @@ class _VertizAppState extends State<VertizApp> {
     _life = AppLifecycleListener(onResume: () {
       if (widget.state.missing.isNotEmpty) widget.state.checkEngine();
     });
-    Android.shared.addListener(_onShared);
+    Links.incoming.addListener(_onIncoming);
   }
 
   @override
   void dispose() {
     _life.dispose();
-    Android.shared.removeListener(_onShared);
+    Links.incoming.removeListener(_onIncoming);
     super.dispose();
   }
 
-  /// Al compartir un enlace con Vertiz se vuelve a la pantalla principal.
-  void _onShared() {
-    if (Android.shared.value != null) setState(() => _page = 0);
+  /// Al compartir o soltar un enlace en Vertiz se vuelve a la pantalla principal.
+  void _onIncoming() {
+    if (Links.incoming.value != null) setState(() => _page = 0);
   }
 
   static const _queue = 1, _settings = 3;

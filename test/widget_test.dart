@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:desktop_webview_window/desktop_webview_window.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vertiz/app_state.dart';
 import 'package:vertiz/downloader.dart';
 import 'package:vertiz/instagram.dart';
 import 'package:vertiz/engine.dart';
+import 'package:vertiz/links.dart';
 import 'package:vertiz/self_update.dart';
 import 'package:vertiz/sources.dart';
 import 'package:vertiz/main.dart';
@@ -768,5 +770,49 @@ void main() {
     expect(await state.updateApp(install: install), 'sin internet');
     expect((asked, state.appProgress, state.updating), (1, null, false));
     expect(engine.pending, hasLength(2));
+  });
+
+  testWidgets('ofrece el enlace copiado una sola vez', (tester) async {
+    const link = 'https://youtu.be/abc';
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+        const MethodChannel('vertiz/links'), (call) async => 7);
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async =>
+        call.method == 'Clipboard.getData' ? {'text': link} : null);
+    addTearDown(() => messenger
+      ..setMockMethodCallHandler(const MethodChannel('vertiz/links'), null)
+      ..setMockMethodCallHandler(SystemChannels.platform, null));
+
+    await tester.pumpWidget(VertizApp(AppState(downloader: FakeDownloader())));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('USAR'));
+    await tester.pumpAndSettle();
+    expect(find.text(link), findsOneWidget);
+    expect(find.text('TIENES UN ENLACE COPIADO'), findsNothing);
+
+    // Aunque se vacíe la casilla o se vuelva a la app, ya se usó.
+    await tester.enterText(find.byType(TextField).first, '');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('TIENES UN ENLACE COPIADO'), findsNothing);
+  });
+
+  testWidgets('soltar un enlace lo pone en la casilla', (tester) async {
+    await tester.pumpWidget(VertizApp(AppState(downloader: FakeDownloader())));
+    await tester.tap(find.byTooltip('Cola'));
+    await tester.pumpAndSettle();
+    Links.incoming.value = 'https://x.co/1';
+    await tester.pumpAndSettle();
+    expect(find.text('https://x.co/1'), findsOneWidget);
+    expect(Links.incoming.value, isNull);
+  });
+
+  test('la huella de un archivo es la esperada', () async {
+    final file = File('${Directory.systemTemp.createTempSync().path}/a.txt')
+      ..writeAsStringSync('vertiz');
+    addTearDown(() => file.parent.deleteSync(recursive: true));
+    expect(await sha256Of(file),
+        'ef460a50cc60e270a97dae6578f272be549e28ce021fd58e94c5b6cb3d3e55dd');
   });
 }

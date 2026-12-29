@@ -1,8 +1,12 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "link_drop.h"
+#include "utils.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -25,7 +29,19 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
-  SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  HWND view = flutter_controller_->view()->GetNativeWindow();
+  SetChildContent(view);
+
+  links_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "vertiz/links",
+      &flutter::StandardMethodCodec::GetInstance());
+  auto* drop = new LinkDrop([this](const std::wstring& text) {
+    links_->InvokeMethod("dropped", std::make_unique<flutter::EncodableValue>(
+                                        Utf8FromUtf16(text.c_str())));
+  });
+  // Windows guarda su propia referencia hasta que se cierra la ventana.
+  ::RegisterDragDrop(view, drop);
+  drop->Release();
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -41,6 +57,8 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   if (flutter_controller_) {
+    ::RevokeDragDrop(flutter_controller_->view()->GetNativeWindow());
+    links_ = nullptr;
     flutter_controller_ = nullptr;
   }
 

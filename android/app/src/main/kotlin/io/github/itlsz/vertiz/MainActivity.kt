@@ -78,6 +78,9 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vertiz/engine")
         channel.setMethodCallHandler(::handle)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vertiz/links").setMethodCallHandler { call, result ->
+            if (call.method == "copied") result.success(CopiedLink.find(applicationContext)) else result.notImplemented()
+        }
         DownloadService.onCancel = { channel.invokeMethod("cancel", null) }
     }
 

@@ -4,12 +4,12 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'android.dart';
 import 'app_state.dart';
 import 'downloader.dart';
 import 'update.dart';
 import 'engine.dart';
 import 'glyphs.dart';
+import 'links.dart';
 import 'session_picker.dart';
 import 'sources.dart';
 import 'ticket.dart';
@@ -44,27 +44,45 @@ class _DownloadPageState extends State<DownloadPage> {
   /// Si lo marcado lo pidió el enlace y no la persona.
   bool _adapted = false;
 
+  /// La copia que es un enlace, y la última que ya se usó.
+  Object? _copy;
+  static Object? _usedCopy;
+  late final AppLifecycleListener _life;
+
   @override
   void initState() {
     super.initState();
-    Android.shared.addListener(_useShared);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _useShared());
+    Links.incoming.addListener(_useIncoming);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _useIncoming());
+    _life = AppLifecycleListener(onResume: _lookCopied);
+    _lookCopied();
   }
 
-  /// El enlace que llegó desde "Compartir" en otra app.
-  void _useShared() {
-    final text = Android.shared.value;
+  /// Mira si hay un enlace copiado que todavía no se haya usado.
+  Future<void> _lookCopied() async {
+    final copy = await Links.copied();
+    if (mounted) setState(() => _copy = copy);
+  }
+
+  /// Lo copiado ya se usó, o ya no hace falta ofrecerlo.
+  void _forgetCopied() => _usedCopy = _copy ?? _usedCopy;
+
+  /// Lo que llegó desde "Compartir" en otra app o se soltó en la ventana.
+  void _useIncoming() {
+    final text = Links.incoming.value;
     if (text == null || !mounted) return;
-    Android.shared.value = null;
+    Links.incoming.value = null;
     final urls = extractUrls(text);
     if (urls.isEmpty) return;
-    _links.text = urls.first;
+    // Al compartir, algunas apps añaden otros enlaces suyos después.
+    _links.text = Platform.isAndroid ? urls.first : urls.join('\n');
     _reset();
   }
 
   @override
   void dispose() {
-    Android.shared.removeListener(_useShared);
+    Links.incoming.removeListener(_useIncoming);
+    _life.dispose();
     _timer?.cancel();
     _links.dispose();
     _from.dispose();
@@ -102,6 +120,7 @@ class _DownloadPageState extends State<DownloadPage> {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final text = data?.text;
     if (text == null || !mounted) return;
+    _forgetCopied();
     _links.text =
         _links.text.isEmpty ? text : '${_links.text.trimRight()}\n$text';
     _reset();
@@ -245,6 +264,7 @@ class _DownloadPageState extends State<DownloadPage> {
           : 'Marca al menos un video de la lista.');
       return;
     }
+    _forgetCopied();
     _links.clear();
     _from.clear();
     _to.clear();
@@ -452,6 +472,15 @@ class _DownloadPageState extends State<DownloadPage> {
       children: [
         if (!widget.state.engineReady) ...[
           _engineTicket(),
+          const SizedBox(height: 16),
+        ],
+        if (_copy != null && _copy != _usedCopy && _links.text.isEmpty) ...[
+          NoticeTicket(
+            title: 'TIENES UN ENLACE COPIADO',
+            detail: 'Úsalo para verlo aquí y descargarlo.',
+            action: 'USAR',
+            onTap: _paste,
+          ),
           const SizedBox(height: 16),
         ],
         LinkTicket(

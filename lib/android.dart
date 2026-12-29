@@ -1,5 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+
+import 'links.dart';
 
 /// Lo que en Android hace MainActivity.kt: correr el motor, abrir archivos y
 /// recibir los enlaces compartidos desde otras apps.
@@ -8,9 +9,6 @@ abstract final class Android {
 
   static String downloads = '';
   static String files = '';
-
-  /// Texto compartido con Vertiz que todavía no se ha usado.
-  static final shared = ValueNotifier<String?>(null);
 
   static final _listeners = <String, void Function(String)>{};
   static int _count = 0;
@@ -31,7 +29,7 @@ abstract final class Android {
     _channel.setMethodCallHandler((call) async {
       switch (call.method) {
         case 'shared':
-          shared.value = call.arguments as String;
+          Links.incoming.value = call.arguments as String;
         case 'cancel':
           onCancel?.call();
         case 'line':
@@ -43,7 +41,7 @@ abstract final class Android {
     downloads = data['downloads']!;
     files = data['files']!;
     // El enlace pudo llegar mientras se esperaba: un vacío no debe borrarlo.
-    shared.value = data['shared'] ?? shared.value;
+    Links.incoming.value = data['shared'] ?? Links.incoming.value;
   }
 
   static String newId() => 'descarga-${_count++}';
