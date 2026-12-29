@@ -7,9 +7,11 @@
 <p><picture><source media="(max-width: 600px)" srcset="docs/enlace-m.webp"><img src="docs/enlace.webp" width="100%" alt="Pega el enlace. De YouTube, TikTok, Instagram, Facebook, X, Reddit, SoundCloud, Spotify y más de mil sitios."></picture></p>
 <p><picture><source media="(max-width: 600px)" srcset="docs/calidad-m.webp"><img src="docs/calidad.webp" width="100%" alt="Elige cómo lo quieres. De 144p a 4K, con el peso a la vista. O solo el audio: MP3, M4A, FLAC, Opus y WAV."></picture></p>
 <p><picture><source media="(max-width: 600px)" srcset="docs/opciones-m.webp"><img src="docs/opciones.webp" width="100%" alt="Quédate solo con lo tuyo. Recorta un tramo, marca videos de una lista o añade subtítulos, carátula y capítulos."></picture></p>
-<p><picture><source media="(max-width: 600px)" srcset="docs/instalar-m.webp"><img src="docs/instalar.webp" width="100%" alt="Instálalo. Windows: baja el zip, instala el motor y abre Vertiz.exe. Android: baja el APK, ábrelo y comparte un enlace con Vertiz. Mac: baja el zip, instala el motor y abre Vertiz."></picture></p>
+<p><picture><source media="(max-width: 600px)" srcset="docs/instalar-m.webp"><img src="docs/instalar.webp" width="100%" alt="Instálalo. Windows: baja el zip, abre Vertiz.exe y pulsa Instalar. Android: baja el APK, ábrelo y comparte un enlace con Vertiz. Mac: baja el zip, abre Vertiz y pulsa Instalar."></picture></p>
 
 En Windows y Mac, al abrir Vertiz pulsa «Instalar» y él mismo instala el motor. En Android ya va dentro.
+
+Pega varios enlaces y bajan a la vez, usa el que acabas de copiar o, en Windows y Mac, arrástralo a la ventana.
 
 <details>
 <summary><b>Dudas al instalar</b></summary>
@@ -17,7 +19,7 @@ En Windows y Mac, al abrir Vertiz pulsa «Instalar» y él mismo instala el moto
 - **El motor a mano:** en Windows, `winget install yt-dlp.yt-dlp` y `winget install mikf.gallery-dl`. En Mac, con [Homebrew](https://brew.sh), `brew install yt-dlp ffmpeg deno gallery-dl`.
 - **Android:** es para teléfonos de 64 bits. Permite instalar apps desconocidas cuando lo pida. La primera descarga tarda más.
 - **Mac:** si macOS frena la app, ve a Ajustes del Sistema, Privacidad y seguridad, y pulsa «Abrir igualmente».
-- **Actualizar:** un punto rojo en Ajustes avisa cuando hay algo nuevo, de Vertiz o del motor. En Android, para pasar a la 0.4.0 hay que desinstalar la anterior; las siguientes se instalan encima.
+- **Actualizar:** un punto rojo en Ajustes avisa cuando hay algo nuevo, de Vertiz o del motor, y ahí mismo lo actualizas. Desde la 0.4.0 o una anterior, baja la nueva a mano una última vez. En Android, si tienes una versión anterior a la 0.4.0, desinstálala primero.
 
 </details>
 

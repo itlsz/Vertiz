@@ -139,7 +139,16 @@ class ManualPage extends StatelessWidget {
     (
       'CÓMO PEDIRLO',
       [
-        ('Varios enlaces', 'Pégalos juntos; bajan uno detrás de otro.'),
+        (
+          'Enlace copiado',
+          'Si copiaste un enlace, Vertiz te lo ofrece al abrirla. En Windows y '
+              'Mac también puedes arrastrarlo a la ventana.'
+        ),
+        (
+          'Varios enlaces',
+          'Pégalos juntos. Bajan dos a la vez; en Ajustes puedes elegir de una '
+              'a tres.'
+        ),
         (
           'Lista completa',
           'Muestra todos los videos de una lista para marcar los que quieras.'
@@ -154,6 +163,18 @@ class ManualPage extends StatelessWidget {
           'Los archivos quedan en Descargas, dentro de Vertiz. Se cambia en '
               'Ajustes.'
         ),
+      ]
+    ),
+    (
+      'ACTUALIZAR',
+      [
+        (
+          'Vertiz',
+          'Si hay una versión nueva, Ajustes muestra un punto rojo. Pulsa '
+              'Actualizar: en Windows y Mac se cierra y se abre ya nueva; en '
+              'Android confirmas la instalación.'
+        ),
+        ('Motor', 'También en Ajustes. Hazlo si un sitio deja de funcionar.'),
       ]
     ),
     (
