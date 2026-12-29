@@ -2,7 +2,7 @@
 <p align="center"><a href="https://github.com/itlsz/Vertiz/releases/latest/download/Vertiz-windows.zip"><img src="docs/n4-windows.svg" width="32%" alt="Descargar para Windows"></a>
 <a href="https://github.com/itlsz/Vertiz/releases/latest/download/Vertiz-android.apk"><img src="docs/n4-android.svg" width="32%" alt="Descargar para Android"></a>
 <a href="https://github.com/itlsz/Vertiz/releases/latest/download/Vertiz-mac.zip"><img src="docs/n4-mac.svg" width="32%" alt="Descargar para Mac"></a></p>
-<p align="center"><sub>Versión 0.4.0 para Windows, Android y Mac · <a href="https://github.com/itlsz/Vertiz/releases">todas las versiones</a></sub></p>
+<p align="center"><sub>Versión 0.5.0 para Windows, Android y Mac · <a href="https://github.com/itlsz/Vertiz/releases">todas las versiones</a></sub></p>
 <p><img src="docs/ventana.webp" width="100%" alt="La ventana de Vertiz con un video listo para descargar"></p>
 <p><picture><source media="(max-width: 600px)" srcset="docs/enlace-m.webp"><img src="docs/enlace.webp" width="100%" alt="Pega el enlace. De YouTube, TikTok, Instagram, Facebook, X, Reddit, SoundCloud, Spotify y más de mil sitios."></picture></p>
 <p><picture><source media="(max-width: 600px)" srcset="docs/calidad-m.webp"><img src="docs/calidad.webp" width="100%" alt="Elige cómo lo quieres. De 144p a 4K, con el peso a la vista. O solo el audio: MP3, M4A, FLAC, Opus y WAV."></picture></p>

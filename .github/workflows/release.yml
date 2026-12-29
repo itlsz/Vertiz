@@ -94,19 +94,15 @@ jobs:
           cat > notas.md <<'NOTAS'
           ## Novedades
 
-          - **El motor se instala con un botón:** en Windows y Mac, si falta algo, Vertiz lo dice en la pantalla principal y lo instala por ti.
-          - **Fotos en Android:** fotos, carruseles e historias, igual que en el computador. La primera vez baja el motor de fotos (unos 2 MB).
-          - **Aviso al terminar en Windows y Mac:** si estás en otra ventana, el sistema te dice cuándo está lista la descarga.
-          - **Firma propia en Android:** desde esta versión, las siguientes se instalan encima sin borrar nada.
-
-          ## Correcciones
-
-          - El botón «Entrar en Instagram» se leía mal mientras la ventana estaba abierta.
+          - **Varias descargas a la vez:** bajan dos juntas y en Ajustes eliges de una a tres. Cada una se cancela por separado.
+          - **Vertiz se actualiza sola desde Ajustes:** un botón baja la versión nueva, comprueba que llegó bien y la instala. Servirá desde la próxima versión: esta hay que bajarla a mano.
+          - **Enlace copiado:** si copiaste un enlace, Vertiz te lo ofrece al abrirla.
+          - **Arrastrar enlaces:** en Windows y Mac, suéltalos sobre la ventana.
 
           ## Instalación
 
           - **Windows** (`Vertiz-windows.zip`): descomprime, abre `Vertiz.exe` y pulsa «Instalar».
-          - **Android** (`Vertiz-android.apk`, 64 bits): si tienes una versión anterior, desinstálala primero. Es la última vez que hace falta.
+          - **Android** (`Vertiz-android.apk`, 64 bits): si tienes la 0.4.0, instálala encima. Si tienes una anterior, desinstálala primero.
           - **Mac** (`Vertiz-mac.zip`): la app no está firmada: la primera vez, ábrela desde Ajustes del Sistema, Privacidad y seguridad. Después pulsa «Instalar».
 
           El código es MIT. El APK incluye youtubedl-android y se distribuye bajo GPL-3.0; su código fuente está en esta misma etiqueta.

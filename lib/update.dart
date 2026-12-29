@@ -7,7 +7,7 @@ import 'dart:io';
 import 'android.dart';
 
 /// La misma de pubspec.yaml; una prueba comprueba que coincidan.
-const appVersion = '0.4.0';
+const appVersion = '0.5.0';
 
 const _repo = 'itlsz/Vertiz';
 const releasesPage = 'https://github.com/$_repo/releases/latest';
