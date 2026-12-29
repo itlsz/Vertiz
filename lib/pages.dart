@@ -463,14 +463,10 @@ class _SettingsPageState extends State<SettingsPage> {
         children: [
           Text(state.instagram.hasSession
               ? 'Sesión activa'
-              : Platform.isAndroid
-                  ? 'Entra con tu cuenta para descargar videos de historias y '
-                      'de cuentas privadas que sigues.'
-                  : 'Elige dónde tienes abierta tu cuenta para descargar '
-                      'historias y contenido de cuentas privadas que sigues.'),
+              : 'Entra con tu cuenta para descargar historias y contenido de '
+                  'cuentas privadas que sigues.'),
           const SizedBox(height: 8),
-          SessionPicker(
-              tune: state.instagram, none: true, onPick: state.useInstagram),
+          InstagramPicker(tune: state.instagram, onPick: state.useInstagram),
         ],
       ),
     );

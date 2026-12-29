@@ -443,6 +443,15 @@ List<String> buildGalleryArgs({
       url,
     ];
 
+/// El motivo del fallo en una línea de gallery-dl, como "[instagram][error] …".
+/// Si no pudo leer la sesión solo avisa, pero esa es la causa de lo que sigue.
+String? parseGalleryError(String line) {
+  if (line.contains('[error]')) return line.split('[error]').last.trim();
+  final unread = line.contains('[warning] cookies: ') &&
+      (line.contains('Unable to find') || line.contains('not permitted'));
+  return unread ? line.split('[warning]').last.trim() : null;
+}
+
 /// Archivo que anuncia gallery-dl; los que ya estaban empiezan por "# ".
 String? parseGalleryFile(String line) {
   final path = (line.startsWith('# ') ? line.substring(2) : line).trim();
@@ -580,14 +589,33 @@ const _common = [
 
 /// Explica en español los fallos más comunes; los demás pasan como vienen.
 DownloadException explain(String error, String url, Tune tune,
-    {bool android = false}) {
+    {bool android = false, bool? onMac}) {
+  final mac = onMac ?? Platform.isMacOS;
   // El enlace y su código pueden traer "403" o "drm" sin que sea el fallo.
   final text = error
       .toLowerCase()
       .replaceAll(url.toLowerCase(), '')
       .replaceFirst(RegExp(r'^\[[^\]]*\] [^\s:]+: '), '');
   bool has(List<String> parts) => parts.any(text.contains);
-  if (has(['could not copy', 'failed to decrypt', 'keyring', 'could not find']) &&
+  // En Mac el sistema bloquea esos datos sin preguntar, y se ven como ausentes.
+  if (mac &&
+      text.contains('cookie') &&
+      has(['could not find', 'unable to find', 'not permitted'])) {
+    return DownloadException(
+        isInstagram(url)
+            ? 'No se pudo leer la sesión de ese navegador. Entra en Instagram '
+                'desde aquí.'
+            : 'macOS no deja leer la sesión de ese navegador. Usa un archivo '
+                'de cookies.',
+        needsSession: true);
+  }
+  if (has([
+            'could not copy',
+            'failed to decrypt',
+            'keyring',
+            'could not find',
+            'unable to find',
+          ]) &&
           text.contains('cookie') ||
       text.contains('app-bound')) {
     return DownloadException(
@@ -602,10 +630,10 @@ DownloadException explain(String error, String url, Tune tune,
           : 'Esa publicación es de fotos. Elige la pestaña Fotos.');
     }
     if (has(['401', '403', 'login', 'log in', 'rate-limit', 'cookies',
-            'challenge', 'empty media response', 'unreachable']) ||
+            'challenge', 'empty media response', 'unreachable', 'home page']) ||
         // Sin sesión, Instagram limita enseguida.
         !tune.hasSession && text.contains('429')) {
-      return _instagramSession(tune, android: android);
+      return _instagramSession(tune);
     }
     if (text.contains('could not be found')) {
       return DownloadException(
@@ -623,18 +651,11 @@ DownloadException explain(String error, String url, Tune tune,
   return DownloadException(error);
 }
 
-DownloadException _instagramSession(Tune tune, {bool android = false}) =>
-    DownloadException(
-        switch ((tune.hasSession, android)) {
-          (false, false) =>
-            'Instagram pide tu sesión. Elige dónde tienes abierta tu cuenta.',
-          (false, true) => 'Instagram pide tu sesión. Entra con tu cuenta.',
-          (true, false) =>
-            'Instagram no aceptó tu sesión. Entra en instagram.com con ese '
-                'navegador y reintenta.',
-          (true, true) => 'Instagram no aceptó tu sesión. Entra otra vez.',
-        },
-        needsSession: true);
+DownloadException _instagramSession(Tune tune) => DownloadException(
+    tune.hasSession
+        ? 'Instagram no aceptó tu sesión. Entra otra vez.'
+        : 'Instagram pide tu sesión. Entra con tu cuenta.',
+    needsSession: true);
 
 class Downloader {
   Process? _process;
@@ -759,15 +780,11 @@ class Downloader {
         .transform(const LineSplitter());
 
     String? first;
-    var error = '';
+    String? error;
     final out = lines(process.stdout)
         .forEach((line) => first ??= parseGalleryFile(line));
-    final err = lines(process.stderr).forEach((line) {
-      // Sus avisos son como "[instagram][error] ...".
-      if (line.contains('[error]')) {
-        error = line.substring(line.indexOf('[error]') + 7).trim();
-      }
-    });
+    final err = lines(process.stderr)
+        .forEach((line) => error ??= parseGalleryError(line));
     final code = await process.exitCode;
     await Future.wait([out, err]);
     _process = null;
@@ -775,7 +792,8 @@ class Downloader {
     if (_cancelled) return null;
     final file = first;
     if (file == null) {
-      if (error.isNotEmpty) throw explain(error, url, tune);
+      final reason = error;
+      if (reason != null) throw explain(reason, url, tune);
       throw DownloadException(
           'No se encontraron fotos en ese enlace (código $code).');
     }

@@ -106,6 +106,16 @@ class _DownloadPageState extends State<DownloadPage> {
     _reset();
   }
 
+  Widget _sessionHelp(String url) => SessionHelp(
+        url,
+        onPick: ({cookies = '', cookieFile = ''}) {
+          widget.state
+              .useSession(url, cookies: cookies, cookieFile: cookieFile);
+          // Al entrar en Instagram se pudo haber cambiado de página.
+          if (mounted) _preview();
+        },
+      );
+
   Future<void> _preview() async {
     _timer?.cancel();
     final request = ++_request;
@@ -365,14 +375,7 @@ class _DownloadPageState extends State<DownloadPage> {
             ),
           ),
       if (_needsSession)
-        SessionHelp(
-          extractUrls(_links.text).single,
-          onPick: ({cookies = '', cookieFile = ''}) {
-            widget.state.useSession(extractUrls(_links.text).single,
-                cookies: cookies, cookieFile: cookieFile);
-            _preview();
-          },
-        ),
+        _sessionHelp(extractUrls(_links.text).single),
       const SizedBox(height: 12),
       Drawers(
         state: widget.state,

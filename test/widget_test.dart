@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:desktop_webview_window/desktop_webview_window.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vertiz/app_state.dart';
 import 'package:vertiz/downloader.dart';
+import 'package:vertiz/instagram.dart';
 import 'package:vertiz/engine.dart';
 import 'package:vertiz/sources.dart';
 import 'package:vertiz/main.dart';
@@ -354,8 +356,9 @@ void main() {
     expect(without.message, contains('pide tu sesión'));
     final wrong = explain(raw, post, const Tune(cookies: 'edge'));
     expect(wrong.message, contains('no aceptó'));
-    expect(explain(raw, post, const Tune(), android: true).message,
-        contains('Entra con tu cuenta'));
+    const expired = 'HTTP redirect to home page (https://www.instagram.com/)';
+    expect(explain(expired, post, const Tune(cookieFile: '/a')).message,
+        contains('Entra otra vez'));
     const limit = 'HTTP Error 429: Too Many Requests';
     expect(explain(limit, post, const Tune()).needsSession, isTrue);
     expect(explain(limit, post, const Tune(cookies: 'edge')).message,
@@ -529,11 +532,81 @@ void main() {
     expect(find.text('Video de prueba'), findsOneWidget);
   });
 
+  test('explica cuando no se puede leer el navegador', () {
+    const story = 'https://www.instagram.com/stories/a/';
+    const edge = Tune(cookies: 'edge');
+    final reason = parseGalleryError('[instagram][warning] cookies: Unable to '
+        "find edge cookies database in '/a/Microsoft Edge'");
+    expect(reason, startsWith('cookies: Unable to find'));
+    expect(parseGalleryError('[instagram][error] NotFoundError: x'),
+        'NotFoundError: x');
+    expect(
+        parseGalleryError('[instagram][warning] cookies: instagram.com/a will '
+            'expire in less than 2 hours'),
+        isNull);
+    for (final error in [
+      reason!,
+      "cookies: [Errno 1] Operation not permitted: 'Cookies.binarycookies'",
+      'could not find edge cookies database in "/a/Microsoft Edge"',
+    ]) {
+      final result = explain(error, story, edge, onMac: true);
+      expect(result.message, contains('Entra en Instagram'));
+      expect(result.needsSession, isTrue);
+      expect(explain(error, 'https://x.co/a', edge, onMac: true).message,
+          contains('archivo de cookies'));
+    }
+    expect(explain(reason, story, edge, onMac: false).message,
+        contains('Ciérralo'));
+  });
+
+  test('guarda la sesión de Instagram al entrar, y solo la suya', () {
+    WebviewCookie cookie(String name, String domain, {DateTime? expires}) =>
+        WebviewCookie(
+          name: name,
+          value: 'valor',
+          domain: domain,
+          path: '/',
+          expires: expires,
+          secure: true,
+          httpOnly: true,
+          sessionOnly: expires == null,
+        );
+    final before = [cookie('csrftoken', '.instagram.com')];
+    expect(sessionFrom(before), isNull);
+    expect(sessionFrom([cookie('sessionid', '.noinstagram.com')]), isNull);
+    final lines = sessionFrom([
+      ...before,
+      cookie('sessionid', '.instagram.com', expires: DateTime.utc(2030)),
+      cookie('c_user', '.facebook.com'),
+    ])!
+        .trim()
+        .split('\n');
+    expect(lines, hasLength(3));
+    expect(lines.first, '# Netscape HTTP Cookie File');
+    expect(lines.last,
+        '.instagram.com\tTRUE\t/\tTRUE\t1893456000\tsessionid\tvalor');
+    expect(int.parse(lines[1].split('\t')[4]),
+        greaterThan(DateTime.now().millisecondsSinceEpoch ~/ 1000));
+  });
+
+  testWidgets('en Instagram se entra desde Vertiz', (tester) async {
+    final state = AppState(downloader: FakeDownloader());
+    await tester.pumpWidget(VertizApp(state));
+    await tester.tap(find.byTooltip('Ajustes'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Entrar en Instagram'), 200);
+    expect(find.text('Edge'), findsNothing);
+    state.useInstagram(cookieFile: '/a/instagram.txt');
+    await tester.pumpAndSettle();
+    expect(find.text('Cerrar sesión'), findsOneWidget);
+    expect(find.text('Entrar en Instagram'), findsNothing);
+  });
+
   testWidgets('la cola ofrece elegir la sesión', (tester) async {
     final engine = FakeDownloader();
     final state = AppState(downloader: engine);
     await tester.pumpWidget(VertizApp(state));
-    state.add('https://www.instagram.com/stories/a/');
+    state.add('https://x.com/a/status/1');
     engine.pending.last
         .completeError(DownloadException('Pide sesión', needsSession: true));
     await tester.pumpAndSettle();

@@ -40,10 +40,9 @@ class ManualPage extends StatelessWidget {
         (
           'Instagram',
           'Las historias, y a veces otras publicaciones, piden tu sesión. En '
-              'Windows y Mac, elige en Ajustes el navegador donde la tienes '
-              'abierta. En Android, pulsa Entrar en Instagram: Vertiz no ve tu '
-              'contraseña y puedes cerrar la sesión cuando quieras. Instagram '
-              'puede limitar las cuentas que descargan mucho.'
+              'Ajustes pulsa Entrar en Instagram: Vertiz no ve tu contraseña y '
+              'puedes cerrar la sesión cuando quieras. Instagram puede limitar '
+              'las cuentas que descargan mucho.'
         ),
         (
           'Archivo de cookies',

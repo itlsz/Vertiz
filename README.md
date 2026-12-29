@@ -35,7 +35,7 @@ brew install yt-dlp ffmpeg deno gallery-dl
 <summary><b>Fotos, historias y Spotify</b></summary>
 
 - **Fotos y carruseles:** en Windows y Mac.
-- **Instagram:** las historias y las cuentas privadas que sigues piden tu sesión. En Ajustes eliges el navegador donde ya entraste; en Android entras desde la app, solo para videos. La sesión se queda en tu equipo y Vertiz nunca ve tu contraseña.
+- **Instagram:** las historias y las cuentas privadas que sigues piden tu sesión. En Ajustes pulsas «Entrar en Instagram» y entras desde la propia app; en Android sirve solo para videos. La sesión se queda en tu equipo y Vertiz nunca ve tu contraseña.
 - **Spotify:** no se toma su audio. Vertiz lee el título y el artista y busca la canción en YouTube, así que puede salir otra versión.
 - **Sitios para adultos (+18):** el motor reconoce varios, sin probar en Vertiz.
 
