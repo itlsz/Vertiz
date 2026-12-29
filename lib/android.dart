@@ -95,6 +95,14 @@ abstract final class Android {
   /// Borra del teléfono la sesión de Instagram.
   static Future<void> signOut() => _channel.invokeMethod('signOut');
 
+  /// La huella SHA-256 de un archivo.
+  static Future<String> sha256(String path) async =>
+      (await _channel.invokeMethod<String>('sha256', {'path': path}))!;
+
+  /// Entrega el APK a Android, que pide confirmar la instalación.
+  static Future<void> install(String path) =>
+      _channel.invokeMethod('install', {'path': path});
+
   /// Abre una página en el navegador.
   static Future<void> browse(String url) =>
       _channel.invokeMethod('browse', {'url': url});

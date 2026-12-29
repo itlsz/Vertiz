@@ -375,15 +375,37 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       );
 
+  /// Si no se pudo desde aquí, el botón lleva a la página de descargas.
+  bool _byHand = false;
+
+  Future<void> _updateApp() async {
+    if (_byHand) return openPage(releasesPage);
+    setState(() => _message = null);
+    final error = await widget.state.updateApp();
+    if (!mounted) return;
+    setState(() {
+      _byHand = error != null && widget.state.queue
+          .every((item) => item.status != Status.running);
+      _message = error ?? 'Confirma la instalación en el aviso de Android.';
+    });
+  }
+
   Widget _version() {
     final latest = widget.state.newVersion;
+    final progress = widget.state.appProgress;
     return _Panel(
       title: 'VERTIZ',
       child: _row(
         'Versión $appVersion',
         news: latest == null ? null : 'Nueva versión disponible: $latest',
-        action: latest == null ? null : 'Actualizar',
-        onTap: () => openPage(releasesPage),
+        action: latest == null
+            ? null
+            : progress != null
+                ? 'Bajando ${(progress * 100).round()}%'
+                : _byHand
+                    ? 'Abrir página'
+                    : 'Actualizar',
+        onTap: widget.state.updating ? null : _updateApp,
       ),
     );
   }

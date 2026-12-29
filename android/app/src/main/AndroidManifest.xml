@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Para actualizarse sola: Android siempre pide confirmarlo. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application
         android:label="Vertiz"
         android:requestLegacyExternalStorage="true"
@@ -49,6 +51,9 @@
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|density|uiMode"
             android:theme="@style/NormalTheme"
             android:windowSoftInputMode="adjustResize" />
+        <receiver
+            android:name=".AppInstaller"
+            android:exported="false" />
         <service
             android:name=".DownloadService"
             android:exported="false"

@@ -9,6 +9,7 @@ import 'downloader.dart';
 import 'engine.dart';
 import 'notice.dart';
 import 'sources.dart';
+import 'self_update.dart';
 import 'update.dart';
 
 enum Status { waiting, running, done, failed, cancelled }
@@ -204,6 +205,35 @@ class AppState extends ChangeNotifier {
     if (latest != null && outdated != null) _checked = today;
     _save();
     notifyListeners();
+  }
+
+  /// Cuánto lleva la descarga de la versión nueva; null si no se está bajando.
+  double? appProgress;
+
+  /// Actualiza Vertiz. Devuelve qué salió mal, o null si ya se entregó.
+  Future<String?> updateApp({
+    Future<void> Function(void Function(double)) install = installUpdate,
+  }) async {
+    if (_with(Status.running).isNotEmpty) {
+      return 'Actualiza cuando terminen las descargas en curso.';
+    }
+    if (_updating) return 'Ya se está actualizando.';
+    _updating = true;
+    appProgress = 0;
+    notifyListeners();
+    try {
+      await install((value) {
+        appProgress = value;
+        notifyListeners();
+      });
+      return null;
+    } on UpdateException catch (e) {
+      return e.message;
+    } finally {
+      appProgress = null;
+      _updating = false;
+      _work();
+    }
   }
 
   /// Pone al día el motor y devuelve cómo fue, para mostrarlo.

@@ -8,6 +8,7 @@ import 'package:vertiz/app_state.dart';
 import 'package:vertiz/downloader.dart';
 import 'package:vertiz/instagram.dart';
 import 'package:vertiz/engine.dart';
+import 'package:vertiz/self_update.dart';
 import 'package:vertiz/sources.dart';
 import 'package:vertiz/main.dart';
 import 'package:vertiz/update.dart';
@@ -722,5 +723,50 @@ void main() {
     expect(engine.tunes.last.cookies, 'firefox');
     engine.pending.last.complete(null);
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  test('solo acepta el archivo de su sistema, con huella y de su página', () {
+    const page = 'https://github.com/itlsz/Vertiz/releases/download/v9.0.0/';
+    final hash = 'a' * 64;
+    Map<String, dynamic> release(String url, String? digest) => {
+          'assets': [
+            {
+              'name': 'Vertiz-mac.zip',
+              'browser_download_url': url,
+              'digest': digest,
+            }
+          ]
+        };
+    final good = release('${page}Vertiz-mac.zip', 'sha256:$hash');
+    expect(findPackage(good, system: 'macos')?.sha256, hash);
+    expect(findPackage(good, system: 'windows'), isNull);
+    expect(findPackage(release('${page}Vertiz-mac.zip', null), system: 'macos'),
+        isNull);
+    expect(
+        findPackage(release('https://x.co/Vertiz-mac.zip', 'sha256:$hash'),
+            system: 'macos'),
+        isNull);
+  });
+
+  test('no se actualiza con descargas en curso', () async {
+    final engine = FakeDownloader();
+    final state = AppState(downloader: engine)..add('https://x.co/1');
+    var asked = 0;
+    Future<void> install(void Function(double) onProgress) async {
+      asked++;
+      onProgress(0.4);
+      expect(state.appProgress, 0.4);
+      // Lo que se añada mientras tanto espera.
+      state.add('https://x.co/2');
+      expect(engine.pending, hasLength(1));
+      throw UpdateException('sin internet');
+    }
+
+    expect(await state.updateApp(install: install), contains('en curso'));
+    engine.pending.single.complete('/a.mp4');
+    await pumpEventQueue();
+    expect(await state.updateApp(install: install), 'sin internet');
+    expect((asked, state.appProgress, state.updating), (1, null, false));
+    expect(engine.pending, hasLength(2));
   });
 }

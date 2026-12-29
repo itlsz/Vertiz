@@ -142,6 +142,11 @@ class MainActivity : FlutterActivity() {
                 InstagramActivity.forget(applicationContext)
                 result.success(null)
             }
+            "sha256" -> background(result) { AppInstaller.sha256(File(call.argument<String>("path")!!)) }
+            "install" -> background(result) {
+                AppInstaller.install(applicationContext, File(call.argument<String>("path")!!))
+                null
+            }
             "browse" -> {
                 launch(Intent(Intent.ACTION_VIEW, Uri.parse(call.argument("url")!!)))
                 result.success(null)
