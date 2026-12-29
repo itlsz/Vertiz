@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'android.dart';
 import 'downloader.dart';
 import 'engine.dart';
+import 'notice.dart';
 import 'sources.dart';
 import 'update.dart';
 
@@ -36,7 +37,7 @@ class Item {
 
 /// Cola, historial y ajustes. Avisa a las pantallas cuando algo cambia.
 class AppState extends ChangeNotifier {
-  AppState({Downloader? downloader, this.file})
+  AppState({Downloader? downloader, this.file, this.notice = showNotice})
       : downloader = downloader ?? Downloader() {
     _load();
     if (Platform.isAndroid) {
@@ -69,6 +70,9 @@ class AppState extends ChangeNotifier {
 
   /// Dónde se guardan historial y ajustes; null no guarda nada.
   final File? file;
+
+  /// Avisa fuera de la app; en Android ya lo hace su notificación.
+  final Future<void> Function(String title, String body) notice;
 
   final queue = <Item>[];
   final history = <String>[];
@@ -244,10 +248,12 @@ class AppState extends ChangeNotifier {
   Future<void> _work() async {
     if (_working || _updating) return;
     _working = true;
+    final finished = <Item>[];
     while (true) {
       final item =
           queue.where((item) => item.status == Status.waiting).firstOrNull;
       if (item == null) break;
+      finished.add(item);
       item.status = Status.running;
       _notify(item);
       notifyListeners();
@@ -306,6 +312,28 @@ class AppState extends ChangeNotifier {
       }
     }
     _working = false;
+    if (!Platform.isAndroid) await _announce(finished);
+  }
+
+  /// Avisa de cómo quedaron las descargas; lo cancelado no se cuenta.
+  Future<void> _announce(List<Item> finished) async {
+    final done =
+        finished.where((item) => item.status == Status.done).toList();
+    final failed =
+        finished.where((item) => item.status == Status.failed).toList();
+    final all = [...done, ...failed];
+    if (all.isEmpty) return;
+    if (all.length == 1) {
+      final item = all.single;
+      return notice(done.isEmpty ? 'No se pudo descargar' : 'Descarga lista',
+          item.title ?? item.url);
+    }
+    await notice(
+      'Descargas terminadas',
+      failed.isEmpty
+          ? 'Listas: ${done.length}'
+          : 'Listas: ${done.length}. Con error: ${failed.length}.',
+    );
   }
 
   /// Cancela la descarga en curso, o quita de la lista cualquier otra.

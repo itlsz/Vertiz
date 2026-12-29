@@ -66,7 +66,11 @@ class ManualPage extends StatelessWidget {
           'Puedes salir de la app: una notificación muestra el avance y deja '
               'cancelar. Permite las notificaciones cuando lo pida.'
         ),
-        ('Windows y Mac', 'Deja la app abierta, aunque sea minimizada.'),
+        (
+          'Windows y Mac',
+          'Deja la app abierta, aunque sea minimizada. Al terminar te avisa el '
+              'sistema.'
+        ),
       ]
     ),
     (

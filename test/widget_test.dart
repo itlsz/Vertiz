@@ -607,6 +607,32 @@ void main() {
     expect(find.text('FALTA EL MOTOR'), findsNothing);
   });
 
+  test('avisa una vez al terminar la cola, sin contar lo cancelado', () async {
+    final engine = FakeDownloader();
+    final notices = <String>[];
+    final state = AppState(
+        downloader: engine,
+        notice: (title, body) async => notices.add('$title: $body'));
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
+    state.add('https://x.co/1');
+    engine.pending.last.complete('/a.mp4');
+    await settle();
+    expect(notices, ['Descarga lista: https://x.co/1']);
+    state.add('https://x.co/2 https://x.co/3 https://x.co/4');
+    engine.pending.last.complete('/b.mp4');
+    await settle();
+    engine.pending.last.completeError(DownloadException('no'));
+    await settle();
+    expect(notices, hasLength(1));
+    engine.pending.last.complete(null);
+    await settle();
+    expect(notices.last, 'Descargas terminadas: Listas: 1. Con error: 1.');
+    state.add('https://x.co/5');
+    engine.pending.last.complete(null);
+    await settle();
+    expect(notices, hasLength(2));
+  });
+
   test('guarda la sesión de Instagram al entrar, y solo la suya', () {
     WebviewCookie cookie(String name, String domain, {DateTime? expires}) =>
         WebviewCookie(
