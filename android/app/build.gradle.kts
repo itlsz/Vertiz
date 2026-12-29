@@ -35,10 +35,21 @@ android {
         versionName = flutter.versionName
     }
 
+    // La clave no está en el repositorio: al publicar llega por estas variables.
+    val keyFile = System.getenv("VERTIZ_KEY_FILE")
+    if (keyFile != null) {
+        signingConfigs.create("vertiz") {
+            storeFile = file(keyFile)
+            storePassword = System.getenv("VERTIZ_KEY_PASSWORD")
+            keyAlias = "vertiz"
+            keyPassword = System.getenv("VERTIZ_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
-            // Firmado con la clave de pruebas: sirve para probar, no para una tienda.
-            signingConfig = signingConfigs.getByName("debug")
+            // Sin la clave se firma con la de pruebas: sirve solo para probar.
+            signingConfig = signingConfigs.getByName(if (keyFile != null) "vertiz" else "debug")
         }
     }
 }

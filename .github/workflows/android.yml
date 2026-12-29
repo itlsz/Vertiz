@@ -24,7 +24,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      # Firmado con la clave de pruebas: sirve para probar, no para una tienda.
+      # Firmado con la clave de pruebas: la propia solo se usa al publicar.
       - run: flutter build apk --release --split-per-abi --target-platform android-arm64
       - uses: actions/upload-artifact@v4
         with:
