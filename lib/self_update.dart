@@ -146,6 +146,8 @@ Future<void> _replaceWindows(File zip, File program) async {
     if (!File('${fresh.path}\\Vertiz.exe').existsSync()) {
       throw UpdateException('La versión nueva llegó incompleta.');
     }
+    // Sin `detached`: PowerShell no arranca si no tiene consola. Igual sigue
+    // vivo al cerrarse Vertiz.
     await Process.start(
       _system(r'WindowsPowerShell\v1.0\powershell.exe'),
       ['-NoProfile', '-NonInteractive', '-Command', windowsSwap],
@@ -155,7 +157,6 @@ Future<void> _replaceWindows(File zip, File program) async {
         'VERTIZ_DIR': folder.path,
         'VERTIZ_EXE': program.path,
       },
-      mode: ProcessStartMode.detached,
     );
   } catch (_) {
     await fresh.delete(recursive: true);
