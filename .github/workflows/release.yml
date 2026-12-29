@@ -81,17 +81,12 @@ jobs:
           cat > notas.md <<'NOTAS'
           ## Novedades
 
-          - **Actualizaciones:** un punto en Ajustes avisa cuando hay una versión nueva de Vertiz o de su motor, que se actualiza desde ahí.
-          - **Instagram:** la sesión se elige en Ajustes o en el mismo aviso. En Android se entra desde la app, para videos e historias en video.
-          - **Carpeta:** se elige con un botón.
-          - **Preferencias:** la calidad de video y el formato de audio se recuerdan por separado.
+          - **Instagram en Windows y Mac:** ahora se entra desde Vertiz, como en Android. En Ajustes, pulsa «Entrar en Instagram»; ya no hace falta elegir un navegador.
 
           ## Correcciones
 
-          - Las listas y los perfiles ya no se descargan enteros sin mostrarlos antes.
-          - Reintentar usa los ajustes recién elegidos.
-          - La cola sigue aunque una descarga falle de forma inesperada.
-          - Los errores más comunes se explican en español.
+          - En Mac, el sistema impedía leer la sesión de los navegadores y Vertiz decía que la cuenta no existía. Ahora explica la causa.
+          - Si la sesión de Instagram caduca, el aviso pide entrar otra vez.
 
           ## Instalación
 
